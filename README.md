@@ -114,17 +114,19 @@ A hidden post stays in the page; a bar takes its place:
 
 ## Development
 
-| Command                | Purpose                                                                    |
-| ---------------------- | -------------------------------------------------------------------------- |
-| `npm run assets`       | Generate synthetic test assets into `test/assets/generated/`               |
-| `npm run lint`         | Biome lint and format check                                                |
-| `npm run typecheck`    | TypeScript check of page code and worker code                              |
-| `npm test`             | Unit, DOM, architecture, build, bundle scan and README tests with coverage |
-| `npm run test:perf`    | Lookup speed test with 50,000 records, serial; `npm test` runs it last     |
-| `npm run build`        | Build `dist/`                                                              |
-| `npm run lint:firefox` | `web-ext lint` of `dist/firefox`                                           |
-| `npm run test:e2e`     | Build, then Chromium E2E tests on local fixture feeds                      |
-| `npm run verify`       | Lint, typecheck, test, build and Firefox lint                              |
+| Command                   | Purpose                                                                             |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| `npm run assets`          | Generate synthetic test assets into `test/assets/generated/`                        |
+| `npm run lint`            | Biome lint and format check                                                         |
+| `npm run typecheck`       | TypeScript check of page code and worker code                                       |
+| `npm test`                | Unit, DOM, architecture, build, bundle scan and README tests with coverage          |
+| `npm run test:perf`       | Lookup speed test with 50,000 records, serial; `npm test` runs it last              |
+| `npm run build`           | Build `dist/`                                                                       |
+| `npm run lint:firefox`    | `web-ext lint` of `dist/firefox`                                                    |
+| `npm run test:e2e`        | Build, then Chromium E2E tests on local fixture feeds                               |
+| `npm run verify`          | Lint, typecheck, test, build and Firefox lint                                       |
+| `npm run storybook`       | Storybook dev server on port 6006 with stories of the popup, options and content UI |
+| `npm run build-storybook` | Build static Storybook into `storybook-static/`                                     |
 
 - One unit test file: `npx vitest run <path>`.
 - One E2E spec: `npx playwright test <path>`.

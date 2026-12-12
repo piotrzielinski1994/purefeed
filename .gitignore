@@ -4,3 +4,4 @@ test/assets/generated/
 test-results/
 playwright-report/
 .cache/
+storybook-static/

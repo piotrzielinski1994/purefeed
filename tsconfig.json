@@ -12,6 +12,6 @@
     "types": ["node", "chrome"],
     "skipLibCheck": true
   },
-  "include": ["src", "scripts", "test", "vitest.config.ts"],
+  "include": ["src", "scripts", "test", "vitest.config.ts", ".storybook/*.ts"],
   "exclude": ["src/decoder/hash-worker.ts", "dist", "node_modules"]
 }
