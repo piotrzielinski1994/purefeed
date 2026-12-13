@@ -4,7 +4,7 @@ import { edgeMap64 } from './edges.ts';
 import { resizeArea, stdDev } from './gray.ts';
 import { pHash64 } from './phash.ts';
 
-export const MIN_STD_DEV = 8;
+const MIN_STD_DEV = 8;
 const NORMALIZED_SIZE = 256;
 
 export function fingerprintImage(img: GrayImage): ImageFingerprint | null {

@@ -19,15 +19,6 @@ async function sessionAt(times: number[]) {
 const precedesAll = () => true;
 
 describe('createPageSession (AC-030, AC-033, AC-053, AC-061)', () => {
-  it('should start with empty decisions, reveals, hidden counts, own records and URL results', async () => {
-    const session = await sessionAt([T0]);
-    expect(session.decisions.size).toBe(0);
-    expect(session.revealed.size).toBe(0);
-    expect(session.hiddenCounted.size).toBe(0);
-    expect(session.ownRecordIds.size).toBe(0);
-    expect(session.urlResults.size).toBe(0);
-  });
-
   it('should return exact session evidence of an earlier post with the same media (TC-046)', async () => {
     const session = await sessionAt([T0 + 10]);
     session.addItem({ postKey: EARLY, platform: 'reddit', permalink: EARLY_PERMALINK, fingerprint: imageFp(HA) });

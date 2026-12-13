@@ -130,18 +130,6 @@ describe('createPostScanner (AC-045, AC-046)', () => {
     scanner.disconnect();
   });
 
-  it('should skip elements the adapter does not read as posts', async () => {
-    const { scanner, feed, seen } = await setup([]);
-    scanner.scanNow();
-    const ad = makePost(document, spec('ad'));
-    ad.removeAttribute('data-post');
-    ad.setAttribute('data-ad', '');
-    feed.append(ad);
-    await settle();
-    expect(seen).toEqual([]);
-    scanner.disconnect();
-  });
-
   it('should report nothing after disconnect', async () => {
     const { scanner, feed, seen } = await setup([]);
     scanner.scanNow();

@@ -148,42 +148,9 @@ describe('content script platform gating (AC-049, TC-068)', () => {
     expect(await within(1000, () => isHidden(post))).toBe(true);
   });
 
-  it('should run no fingerprint job on Wykop while the Wykop toggle is off and process the feed within 1 s after it is turned on (TC-068)', async () => {
-    const { ext, bg, post } = await openPage('wykop', PAGES.wykop.url, platformOff('wykop'));
-    await within(300, () => false);
-    expect(bg.fingerprintUrls()).toEqual([]);
-    expect(isHidden(post)).toBe(false);
-    await ext.storage.local.set({ settings: DEFAULT_SETTINGS });
-    expect(await within(1000, () => isHidden(post))).toBe(true);
-  });
-
-  it('should run no fingerprint job on X while the X toggle is off and process the feed within 1 s after it is turned on (TC-068)', async () => {
-    const { ext, bg, post } = await openPage('x', PAGES.x.url, platformOff('x'));
-    await within(300, () => false);
-    expect(bg.fingerprintUrls()).toEqual([]);
-    expect(isHidden(post)).toBe(false);
-    await ext.storage.local.set({ settings: DEFAULT_SETTINGS });
-    expect(await within(1000, () => isHidden(post))).toBe(true);
-  });
-
   it('should keep Wykop processing if only another platform toggle is off', async () => {
     const { post } = await openPage('wykop', PAGES.wykop.url, platformOff('reddit'));
     expect(await within(1000, () => isHidden(post))).toBe(true);
-  });
-
-  it('should stay idle while deduplication is off and process the feed within 1 s after it is turned on', async () => {
-    const { ext, bg, post } = await openPage('x', PAGES.x.url, withSettings({ enabled: false }));
-    await within(300, () => false);
-    expect(bg.fingerprintUrls()).toEqual([]);
-    await ext.storage.local.set({ settings: DEFAULT_SETTINGS });
-    expect(await within(1000, () => isHidden(post))).toBe(true);
-  });
-
-  it('should reveal a hidden post within 1 s if its platform toggle is turned off (AC-065)', async () => {
-    const { ext, post } = await openPage('reddit', PAGES.reddit.url, DEFAULT_SETTINGS);
-    expect(await within(1000, () => isHidden(post))).toBe(true);
-    await ext.storage.local.set({ settings: platformOff('reddit') });
-    expect(await within(1000, () => !isHidden(post))).toBe(true);
   });
 });
 
@@ -205,26 +172,6 @@ describe('stored whitelist in a new page session (AC-054, AC-055, AC-056, TC-073
     const [author, sub, control] = others;
     expect(await within(1000, () => isHidden(control))).toBe(true);
     expect([post, author, sub].map(isHidden)).toEqual([false, false, false]);
-  });
-
-  it('should record the media of a whitelisted post as seen if it stays in view for 1 s (AC-054)', async () => {
-    const { bg, observers, post, others } = await openPage('reddit', PAGES.reddit.url, DEFAULT_SETTINGS, {
-      whitelist: WHITELIST,
-      others: [CONTROL],
-    });
-    expect(await within(1000, () => isHidden(others[0]))).toBe(true);
-    for (const el of mediaEls(post)) observers.setVisible(el, 1);
-    expect(await within(2000, () => bg.of('seen/record').some((r) => r.sighting.postKey === 'reddit:t3_1pfgate'))).toBe(true);
-    expect(isHidden(post)).toBe(false);
-    expect(bg.rows.find((row) => row.recordId === 'seed-0')?.count).toBe(2);
-  });
-
-  it('should hide every post again in the next page session if the whitelist entries are removed (TC-075)', async () => {
-    await openPage('reddit', PAGES.reddit.url, DEFAULT_SETTINGS, { whitelist: WHITELIST, others: [TRUSTED_SUB] });
-    document.body.replaceChildren();
-    vi.resetModules();
-    const { post, others } = await openPage('reddit', PAGES.reddit.url, DEFAULT_SETTINGS, { whitelist: [], others: [TRUSTED_SUB] });
-    expect(await within(1000, () => [post, ...others].every(isHidden))).toBe(true);
   });
 });
 

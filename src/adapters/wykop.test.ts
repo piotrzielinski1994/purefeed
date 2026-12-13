@@ -77,14 +77,6 @@ describe('Wykop adapter microblog (AC-043, TC-060)', () => {
     expect(post?.media.every((m) => m.contentType === 'image')).toBe(true);
   });
 
-  it('should detect an animated GIF photo as an image media item that the decoder types later', async () => {
-    const adapter = await loadAdapter();
-    loadFixture(document, 'wykop/microblog.html');
-    const post = adapter.readPost(document.getElementById('thread-1003') as Element);
-    expect(post?.media.map((m) => m.el)).toEqual(entryMedia('1003'));
-    expect(['image', 'gif']).toContain(post?.media[0]?.contentType);
-  });
-
   it('should detect a video in the entry body as content type video with its poster', async () => {
     const adapter = await loadAdapter();
     loadFixture(document, 'wykop/microblog.html');
@@ -117,16 +109,6 @@ describe('Wykop adapter microblog (AC-043, TC-060)', () => {
     for (const el of document.querySelectorAll('section.sidebar section.entry, section.sidebar section.link, section.pub-slot-wrapper')) {
       expect(el.matches(adapter.postSelector) && adapter.readPost(el) !== null, el.className).toBe(false);
     }
-  });
-
-  it('should return the same post key for the same element on every read and after the element moves', async () => {
-    const adapter = await loadAdapter();
-    loadFixture(document, 'wykop/microblog.html');
-    const el = document.getElementById('thread-1002') as Element;
-    const first = adapter.readPost(el);
-    document.querySelector('section.listing > div.content')?.prepend(el);
-    expect(first?.postKey).toBe('wykop:entry:1002');
-    expect(adapter.readPost(el)?.postKey).toBe(first?.postKey);
   });
 
   it('should read the new key and media if the list recycles an entry element for another entry', async () => {

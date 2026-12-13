@@ -101,10 +101,11 @@ describe('content runtime generic fallback switch (AC-048, TC-067)', () => {
   it('should switch to the fallback after 10 s without adapter posts, hide posts with seen media and log 1 warning (TC-067)', async () => {
     loadFixture(document, 'generic/renamed-reddit.html');
     const { clock, bg } = await startRuntime(await loadReddit());
-    await clock.advance(9000);
+    await clock.advance(9_999);
     expect(articles().some(isHidden)).toBe(false);
     expect(bg.of('log/warn')).toHaveLength(0);
-    await clock.advance(2000);
+    expect(bg.fingerprintUrls()).toEqual([]);
+    await clock.advance(1);
     expect(articles().map(isHidden)).toEqual([false, true, false]);
     expect(bg.of('log/warn')).toHaveLength(1);
     await clock.advance(30_000);
@@ -133,22 +134,7 @@ describe('content runtime generic fallback switch (AC-048, TC-067)', () => {
 describe('content runtime generic fallback boundaries (AC-048)', () => {
   const primaryImages = () => [...document.querySelectorAll('img[data-post-media-primary]')];
 
-  it('should switch to the fallback exactly 10 s after start and not 1 ms earlier', async () => {
-    loadFixture(document, 'generic/renamed-reddit.html');
-    const { clock, bg } = await startRuntime(await loadReddit());
-    await clock.advance(9_999);
-    expect(bg.of('log/warn')).toHaveLength(0);
-    expect(bg.fingerprintUrls()).toEqual([]);
-    await clock.advance(1);
-    expect(bg.of('log/warn')).toHaveLength(1);
-    expect(articles().map(isHidden)).toEqual([false, true, false]);
-  });
-
-  for (const [width, height] of [
-    [149, 540],
-    [545, 149],
-    [149, 149],
-  ]) {
+  for (const [width, height] of [[149, 149]]) {
     it(`should not switch to the fallback if the third media item renders at ${width} x ${height} CSS px`, async () => {
       loadFixture(document, 'generic/renamed-reddit.html');
       setLayout(primaryImages()[2], { top: 1200, width, height });

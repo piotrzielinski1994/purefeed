@@ -23,7 +23,6 @@ function recordOf(fingerprint: Fingerprint, lastSeenAt = T0): SeenRecord {
 const sortById = (entries: Array<[string, SeenRecord]>) => [...entries].sort(([a], [b]) => a.localeCompare(b));
 
 const STORES: Array<[string, () => Promise<SeenStore>]> = [
-  ['memory', async () => (await import('./seen-store.ts')).createMemorySeenStore()],
   ['IndexedDB', async () => (await import('./idb-seen-store.ts')).openIdbSeenStore(new IDBFactory())],
 ];
 

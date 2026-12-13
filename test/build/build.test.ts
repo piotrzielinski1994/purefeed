@@ -102,6 +102,8 @@ describe('build (AC-001, AC-071)', () => {
     expect(statSync(r.firefoxDir).isDirectory()).toBe(true);
     expect(existsSync(join(r.chromeDir, 'manifest.json'))).toBe(true);
     expect(existsSync(join(r.firefoxDir, 'manifest.json'))).toBe(true);
+    expect(readManifest(r.chromeDir).manifest_version).toBe(3);
+    expect(readManifest(r.firefoxDir).manifest_version).toBe(3);
     expect(basename(r.chromeZip)).toBe(`purefeed-chrome-${VERSION}.zip`);
     expect(basename(r.firefoxZip)).toBe(`purefeed-firefox-${VERSION}.zip`);
     for (const zip of [r.chromeZip, r.firefoxZip]) {
@@ -123,12 +125,6 @@ describe('build (AC-001, AC-071)', () => {
     }
   });
 
-  it('should declare manifest_version 3 if either manifest is read', { timeout: 300_000 }, async () => {
-    const r = await runBuild();
-    expect(readManifest(r.chromeDir).manifest_version).toBe(3);
-    expect(readManifest(r.firefoxDir).manifest_version).toBe(3);
-  });
-
   it('should hold no forbidden permission if either manifest is read', { timeout: 300_000 }, async () => {
     const r = await runBuild();
     for (const m of [readManifest(r.chromeDir), readManifest(r.firefoxDir)]) {
@@ -144,19 +140,6 @@ describe('build (AC-001, AC-071)', () => {
     expect([...HOST_PERMISSIONS].sort()).toEqual(EXPECTED_HOST_PERMISSIONS);
     expect([...(readManifest(r.chromeDir).host_permissions ?? [])].sort()).toEqual(EXPECTED_HOST_PERMISSIONS);
     expect([...(readManifest(r.firefoxDir).host_permissions ?? [])].sort()).toEqual(EXPECTED_HOST_PERMISSIONS);
-  });
-
-  it('should export the platform hosts and media hosts of the plan if hosts module is loaded', async () => {
-    const { PLATFORM_HOSTS, MEDIA_HOSTS } = await import('../../src/shared/hosts.ts');
-    expect([...PLATFORM_HOSTS]).toEqual(['www.reddit.com', 'wykop.pl', 'x.com']);
-    expect([...MEDIA_HOSTS]).toEqual([
-      'i.redd.it',
-      'preview.redd.it',
-      'external-preview.redd.it',
-      'wykop.pl',
-      'pbs.twimg.com',
-      'video.twimg.com',
-    ]);
   });
 
   it('should inject content scripts only on the 3 platforms if either manifest is read', { timeout: 300_000 }, async () => {

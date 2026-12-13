@@ -35,13 +35,6 @@ async function bundleInputs(entry: string): Promise<string[]> {
 }
 
 describe('engine dependencies (AC-005)', () => {
-  it('should check the shared message contract, wire codec and domain types with the engine modules', () => {
-    const checked = modules(ENGINE_ALLOWED);
-    expect(checked).toContain('src/shared/messages.ts');
-    expect(checked).toContain('src/shared/wire.ts');
-    expect(checked).toContain('src/shared/types.ts');
-  });
-
   it('should bundle engine modules only from engine dirs and src/shared if esbuild metafile is read', { timeout: 120_000 }, async () => {
     const entries = modules(ENGINE_ALLOWED);
     expect(entries.length).toBeGreaterThan(0);

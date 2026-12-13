@@ -29,12 +29,6 @@ describe('gray image helpers (AC-008)', () => {
     expect(Array.from(gray.data)).toEqual([255, 0, 100, 37]);
   });
 
-  it('should accept a plain Uint8Array if RGBA pixels are converted to gray', async () => {
-    const { rgbaToGray } = await loadGrayModule();
-    const gray = rgbaToGray(Uint8Array.of(10, 10, 10, 255, 200, 200, 200, 255), 2, 1);
-    expect(Array.from(gray.data)).toEqual([10, 200]);
-  });
-
   it('should weight green over red over blue if pure colors are converted to gray', async () => {
     const { rgbaToGray } = await loadGrayModule();
     const [red, green, blue] = rgbaToGray(Uint8Array.of(255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255), 3, 1).data;
@@ -77,20 +71,6 @@ describe('gray image helpers (AC-008)', () => {
     for (let i = 0; i < expected.length; i++) expect(Math.abs(out.data[i] - expected[i]), `pixel ${i}`).toBeLessThanOrEqual(1);
   });
 
-  it('should keep a constant image constant if it is resized to any size', async () => {
-    const { resizeArea } = await loadGrayModule();
-    const flat = image(37, 23, () => 77);
-    for (const [w, h] of [
-      [32, 32],
-      [64, 9],
-      [100, 100],
-    ]) {
-      const out = resizeArea(flat, w, h);
-      expect(out.data.length).toBe(w * h);
-      expect(new Set(out.data)).toEqual(new Set([77]));
-    }
-  });
-
   it('should cut the given fraction from each edge if cropFraction is called', async () => {
     const { cropFraction } = await loadGrayModule();
     const src = image(10, 10, (x, y) => y * 10 + x);
@@ -100,20 +80,5 @@ describe('gray image helpers (AC-008)', () => {
     expect(out.data[6]).toBe(7);
     expect(out.data[7]).toBe(11);
     expect(out.data[48]).toBe(67);
-  });
-
-  it('should return the same pixels if cropFraction gets a zero crop', async () => {
-    const { cropFraction } = await loadGrayModule();
-    const src = image(6, 4, (x, y) => x * 7 + y * 31);
-    const out = cropFraction(src, { left: 0, right: 0, top: 0, bottom: 0 });
-    expect([out.width, out.height]).toEqual([6, 4]);
-    expect(Array.from(out.data)).toEqual(Array.from(src.data));
-  });
-
-  it('should give 0 for a flat image and 127.5 for a half black half white image if stdDev is called', async () => {
-    const { stdDev } = await loadGrayModule();
-    expect(stdDev(image(50, 50, () => 128))).toBe(0);
-    expect(stdDev(image(100, 100, (x) => (x < 50 ? 0 : 255)))).toBeCloseTo(127.5, 1);
-    expect(stdDev(image(100, 100, (x) => (x % 2 === 0 ? 120 : 136)))).toBeCloseTo(8, 1);
   });
 });

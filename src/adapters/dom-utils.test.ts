@@ -16,11 +16,6 @@ function sized(tag: string, width: number, height: number): Element {
 }
 
 describe('dom utils (AC-009, TC-010)', () => {
-  it('should report the rendered CSS px size of an element', async () => {
-    const { renderedSize } = await loadDomUtils();
-    expect(renderedSize(sized('img', 320, 180))).toEqual({ width: 320, height: 180 });
-  });
-
   it('should count only images and videos rendered at >= 150 x 150 CSS px as media items (TC-010)', async () => {
     const { isMediaItem } = await loadDomUtils();
     expect(isMediaItem(sized('img', 150, 150))).toBe(true);

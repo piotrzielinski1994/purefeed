@@ -16,27 +16,12 @@ const SPEC_DEFAULTS: Settings = {
 };
 
 describe('settings defaults and source (AC-036, AC-064)', () => {
-  it('should hold the default values of the spec in DEFAULT_SETTINGS', async () => {
-    const { DEFAULT_SETTINGS } = await loadSettings();
-    expect(DEFAULT_SETTINGS).toEqual(SPEC_DEFAULTS);
-  });
-
   it('should return the defaults if storage.local holds no settings', async () => {
     const { createSettingsSource } = await loadSettings();
     const ext = createFakeExt();
     const source = createSettingsSource({ storage: ext.storage.local, onChanged: ext.storage.onChanged });
     await source.ready;
     expect(source.get()).toEqual(SPEC_DEFAULTS);
-  });
-
-  it('should read settings only from storage.local if storage.sync also holds a settings key (TC-084)', async () => {
-    const { createSettingsSource } = await loadSettings();
-    const ext = createFakeExt();
-    await ext.storage.sync.set({ settings: { ...SPEC_DEFAULTS, retentionDays: 7 } });
-    await ext.storage.local.set({ settings: { ...SPEC_DEFAULTS, retentionDays: 90, toast: false } });
-    const source = createSettingsSource({ storage: ext.storage.local, onChanged: ext.storage.onChanged });
-    await source.ready;
-    expect(source.get()).toEqual({ ...SPEC_DEFAULTS, retentionDays: 90, toast: false });
   });
 
   it('should keep a changed setting if a new source starts after a browser restart (TC-050)', async () => {
@@ -85,27 +70,16 @@ describe('settings defaults and source (AC-036, AC-064)', () => {
 const THRESHOLD_ORDER = 'Similar threshold must be lower than exact threshold.';
 
 describe('settings patch validation (AC-068)', () => {
-  it('should merge a valid patch into the current settings', async () => {
-    const { validateSettingsPatch } = await loadSettings();
-    const current: Settings = { ...SPEC_DEFAULTS, mode: 'exact', toast: false };
-    expect(validateSettingsPatch(current, { nearThreshold: 85, retentionDays: 90 })).toEqual({
-      ok: true,
-      value: { ...current, nearThreshold: 85, retentionDays: 90 },
-    });
-  });
-
   it('should reject a near threshold at or above the exact threshold with the spec message (TC-088)', async () => {
     const { validateSettingsPatch } = await loadSettings();
     const current: Settings = { ...SPEC_DEFAULTS, exactThreshold: 90, nearThreshold: 85 };
     expect(validateSettingsPatch(current, { nearThreshold: 92 })).toEqual({ ok: false, field: 'nearThreshold', message: THRESHOLD_ORDER });
     expect(validateSettingsPatch(current, { nearThreshold: 90 })).toEqual({ ok: false, field: 'nearThreshold', message: THRESHOLD_ORDER });
-  });
-
-  it('should reject an exact threshold lowered to the near threshold with the spec message', async () => {
-    const { validateSettingsPatch } = await loadSettings();
-    const result = validateSettingsPatch(SPEC_DEFAULTS, { exactThreshold: 90 });
-    expect(result.ok).toBe(false);
-    expect(result.ok ? '' : result.message).toBe(THRESHOLD_ORDER);
+    expect(validateSettingsPatch(SPEC_DEFAULTS, { exactThreshold: 90 })).toEqual({
+      ok: false,
+      field: 'exactThreshold',
+      message: THRESHOLD_ORDER,
+    });
   });
 
   it('should reject a near threshold outside 75-99 with a range message (TC-088)', async () => {

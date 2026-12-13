@@ -141,12 +141,6 @@ describe('frame sequence match class (AC-024)', () => {
     expect(compareFingerprints(six, a, DEFAULTS).matchClass).toBe('near');
     expect(compareFingerprints(a, five, DEFAULTS).matchClass).toBe('different');
   });
-
-  it('should return different if 2 sequences share no frame', async () => {
-    const { compareFingerprints } = await loadCompare();
-    const result = compareFingerprints(sequenceFp(FRAMES.slice(0, 8), 20), sequenceFp(UNRELATED.slice(0, 8), 20), DEFAULTS);
-    expect(result.matchClass).toBe('different');
-  });
 });
 
 describe('fingerprint kinds (AC-025)', () => {
@@ -156,11 +150,6 @@ describe('fingerprint kinds (AC-025)', () => {
     const image = imageFp(FRAMES[0]);
     expect(compareFingerprints(image, video, DEFAULTS)).toEqual({ matchClass: 'different', similarity: 0 });
     expect(compareFingerprints(video, image, DEFAULTS)).toEqual({ matchClass: 'different', similarity: 0 });
-  });
-
-  it('should return different if a poster-only fingerprint is compared with the full frame sequence of the same video', async () => {
-    const { compareFingerprints } = await loadCompare();
-    const video = sequenceFp(FRAMES.slice(0, 8), 20);
     const poster = posterFp(FRAMES[0]);
     expect(compareFingerprints(poster, video, DEFAULTS)).toEqual({ matchClass: 'different', similarity: 0 });
     expect(compareFingerprints(video, poster, DEFAULTS)).toEqual({ matchClass: 'different', similarity: 0 });

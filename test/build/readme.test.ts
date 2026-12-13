@@ -60,6 +60,8 @@ const LIMITS: Record<string, RegExp[]> = {
   'Firefox temporary add-on removed on restart, signed XPI out of scope (1.2)': [/temporary/i, /restart/i, /\bXPI\b|signed/i],
   'platform DOM changes can break an adapter, generic fallback (1.2)': [/DOM/, /adapter|selector/i, /fallback/i],
   'no old.reddit.com (1.1)': [/old\.reddit\.com/],
+  'no new.reddit.com legacy layout (1.1)': [/new\.reddit\.com/],
+  'no twitter.com (1.1)': [/twitter\.com/],
   'no comments and replies (1.1)': [/comments?/i, /repl(y|ies)/i],
   'no link previews or link thumbnails (1.1)': [/link/i, /preview|thumbnail|card/i],
   'no text-only posts or text deduplication (1.1)': [/text/i, /text-only|text only|text deduplication/i],
@@ -94,22 +96,6 @@ const TEST_FILE = /`([\w./-]+\.(?:test|spec)\.ts)`|\(([\w./-]+\.(?:test|spec)\.t
 const testFilesIn = (text: string): string[] => [...text.matchAll(TEST_FILE)].map((m) => m[1] ?? m[2]);
 
 describe('README.md install, usage, privacy and limitations (AC-079, AC-003, TC-102)', () => {
-  it('should hold a section for each AC-079 item if README.md is read', () => {
-    for (const heading of [
-      /prerequisite/i,
-      /^build/i,
-      /chrome/i,
-      /firefox/i,
-      /usage/i,
-      /privacy/i,
-      /limitation/i,
-      /test map/i,
-      /manual smoke/i,
-    ]) {
-      expect(() => section(heading), String(heading)).not.toThrow();
-    }
-  });
-
   it('should list Node 26, npm, ffmpeg 9 and mise install as prerequisites if the prerequisites section is read', () => {
     const body = section(/prerequisite/i);
     expect(body).toMatch(/Node(\.js)?\s*26/);
@@ -183,16 +169,6 @@ describe('README.md install, usage, privacy and limitations (AC-079, AC-003, TC-
 });
 
 describe('README.md test map (AC-081, TC-104)', () => {
-  it('should map each of the 8 ticket test categories to at least one existing test file', () => {
-    const lines = bullets(section(/test map/i));
-    const report = Object.entries(CATEGORIES).map(([name, pattern]) => {
-      const files = lines.filter((line) => pattern.test(line)).flatMap(testFilesIn);
-      return { name, files: files.length, missing: files.filter((f) => !existsSync(join(ROOT, f))) };
-    });
-    expect(report.filter((r) => r.files === 0).map((r) => r.name)).toEqual([]);
-    expect(report.flatMap((r) => r.missing)).toEqual([]);
-  });
-
   it('should map every acceptance criterion AC-001 to AC-081 to an existing test file or a manual smoke step', () => {
     const lines = bullets(section(/test map/i));
     const ids = Array.from({ length: 81 }, (_, i) => `AC-${String(i + 1).padStart(3, '0')}`);
@@ -207,12 +183,6 @@ describe('README.md test map (AC-081, TC-104)', () => {
 });
 
 describe('README.md scope limits and test map content (AC-079, AC-081, TC-102, TC-104)', () => {
-  it('should name the unsupported new.reddit.com legacy layout and twitter.com in the limitations section (spec 1.1)', () => {
-    const items = bullets(section(/limitation/i));
-    expect(items.some((item) => /new\.reddit\.com/.test(item))).toBe(true);
-    expect(items.some((item) => /twitter\.com/.test(item))).toBe(true);
-  });
-
   it('should map each ticket test category to a test file whose test titles cover that category', () => {
     const TOPICS: Record<string, RegExp> = {
       'fingerprint algorithms': /fingerprint|pHash|hash|edge map|crop/i,

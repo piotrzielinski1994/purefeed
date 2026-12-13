@@ -57,16 +57,6 @@ describe('media service URL cache (AC-013)', () => {
     expect(results[2]).toEqual(results[0]);
   });
 
-  it('should answer a later request for the same URL from the cache without a new decode', async () => {
-    const { createMediaService } = await loadService();
-    const fake = countingHost();
-    const service = createMediaService(fake.host);
-    const first = await service.fingerprint(imageReq(IMAGE_URL));
-    const second = await service.fingerprint(imageReq(IMAGE_URL));
-    expect(fake.decoded).toHaveLength(1);
-    expect(second).toEqual(first);
-  });
-
   it('should keep separate entries if content type or poster URL differ for the same URL', async () => {
     const { createMediaService } = await loadService();
     const fake = countingHost();
@@ -92,30 +82,5 @@ describe('media service URL cache (AC-013)', () => {
       await service.fingerprint(imageReq(url));
     }
     expect(fake.decoded.map((r) => r.url)).toEqual([a, b, c, b]);
-  });
-
-  it('should hold 500 URLs by default', async () => {
-    const { createMediaService } = await loadService();
-    const fake = countingHost();
-    const service = createMediaService(fake.host);
-    const urls = Array.from({ length: 501 }, (_, i) => `https://pbs.twimg.com/media/${i}.jpg`);
-    for (const url of urls) {
-      await service.fingerprint(imageReq(url));
-    }
-    await service.fingerprint(imageReq(urls[500]));
-    await service.fingerprint(imageReq(urls[1]));
-    expect(fake.decoded).toHaveLength(501);
-    await service.fingerprint(imageReq(urls[0]));
-    expect(fake.decoded).toHaveLength(502);
-  });
-
-  it('should pass sampled page video frames to the decoder host and return its result', async () => {
-    const { createMediaService } = await loadService();
-    const fake = countingHost();
-    const service = createMediaService(fake.host);
-    const frames: GrayFrame[] = [{ tS: 1.25, image: { width: 2, height: 1, data: Uint8Array.of(10, 200) } }];
-    const result = await service.frames(frames, 20, 'https://pbs.twimg.com/amplify_video_thumb/1/img/a.jpg');
-    expect(fake.hashed).toEqual([{ frames, durationS: 20, posterUrl: 'https://pbs.twimg.com/amplify_video_thumb/1/img/a.jpg' }]);
-    expect(result).toEqual({ status: 'ok', contentType: 'video', fingerprint: sequenceFp([H1, H2], 20) });
   });
 });

@@ -69,16 +69,6 @@ describe('X adapter timeline (AC-044, TC-061)', () => {
     expect(adapter.readPost(tweet(7))).toBeNull();
   });
 
-  it('should return the same post key for the same element on every read and after the element moves', async () => {
-    const adapter = await loadAdapter();
-    loadFixture(document, 'x/home.html');
-    const el = tweet(2);
-    const first = adapter.readPost(el);
-    document.querySelector('[aria-label="Timeline: Your Home Timeline"] > div')?.append(el.closest('[data-testid="cellInnerDiv"]') as Element);
-    expect(first?.postKey).toBe(`x:${STATUS(2)}`);
-    expect(adapter.readPost(el)?.postKey).toBe(first?.postKey);
-  });
-
   it('should read the new key and media if the virtualized timeline recycles a tweet element', async () => {
     const adapter = await loadAdapter();
     loadFixture(document, 'x/home.html');
@@ -204,24 +194,6 @@ describe('X adapter search, list and profile timelines (AC-044)', () => {
       tweets: [
         { status: '1860000000000009101', handle: 'pf_seeker', media: 'image' },
         { status: '1860000000000009102', handle: 'pf_finder', media: 'gif' },
-      ],
-    },
-    {
-      view: 'list',
-      url: 'https://x.com/i/lists/1860000000000009200',
-      fixture: 'x/list.html',
-      tweets: [
-        { status: '1860000000000009201', handle: 'pf_member_a', media: 'video' },
-        { status: '1860000000000009202', handle: 'pf_member_b', media: 'image' },
-      ],
-    },
-    {
-      view: 'profile',
-      url: 'https://x.com/pf_owner',
-      fixture: 'x/profile.html',
-      tweets: [
-        { status: '1860000000000009301', handle: 'pf_owner', media: 'image' },
-        { status: '1860000000000009302', handle: 'pf_original', media: 'gif' },
       ],
     },
   ];

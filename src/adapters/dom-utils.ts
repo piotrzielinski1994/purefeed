@@ -4,7 +4,7 @@ import type { DetectedMedia } from './adapter.ts';
 const MIN_MEDIA_PX = 150;
 const MEDIA_TAGS: ReadonlySet<string> = new Set(['img', 'video']);
 
-export function renderedSize(el: Element): { width: number; height: number } {
+function renderedSize(el: Element): { width: number; height: number } {
   const { width, height } = el.getBoundingClientRect();
   return { width, height };
 }

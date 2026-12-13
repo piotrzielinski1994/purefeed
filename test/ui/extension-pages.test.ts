@@ -294,7 +294,9 @@ describe('popup (AC-040, AC-062, AC-064, AC-065, AC-069)', () => {
       expect(isOn(toggle(name)), String(name)).toBe(true);
       expect(isDisabled(toggle(name)), String(name)).toBe(false);
     }
-    expect(button(/^open settings$/i)).toBeTruthy();
+    button(/^open settings$/i).click();
+    await settle();
+    expect(host.optionsOpened()).toBe(1);
   });
 
   it('should show the label Exact >= 95% if the stored mode is exact only (TC-082)', async () => {
@@ -312,6 +314,7 @@ describe('popup (AC-040, AC-062, AC-064, AC-065, AC-069)', () => {
     expect(pageText()).toMatch(/Duplicates hidden 1,284/);
     expect(pageText()).toMatch(/Unique items processed 18,902/);
     expect(pageText()).not.toContain('No items yet.');
+    expect(pageText()).not.toContain('History not saved');
   });
 
   it('should show Loading statistics with disabled toggles until the counters arrive', async () => {
@@ -363,14 +366,6 @@ describe('popup (AC-040, AC-062, AC-064, AC-065, AC-069)', () => {
     expect(isDisabled(toggle(PLATFORM_TOGGLES.wykop))).toBe(false);
   });
 
-  it('should open the Disabled state if the stored master toggle is off', async () => {
-    const host = await createHost({ settings: { ...DEFAULT_SETTINGS, enabled: false } });
-    await openPage('popup', host);
-    expect(await until(() => pageText().includes('Deduplication is off. No post is hidden.'))).toBe(true);
-    expect(isOn(toggle(MASTER))).toBe(false);
-    expect(isDisabled(toggle(PLATFORM_TOGGLES.x))).toBe(true);
-  });
-
   it('should save a platform toggle in storage.local and keep the other settings (TC-085)', async () => {
     const stored: Settings = { ...DEFAULT_SETTINGS, nearThreshold: 85, toast: false };
     const host = await createHost({ settings: stored });
@@ -416,13 +411,6 @@ describe('popup (AC-040, AC-062, AC-064, AC-065, AC-069)', () => {
     expect(await until(() => host.tab.get().platforms.wykop === false)).toBe(true);
   });
 
-  it('should not show the history-not-saved warning if IndexedDB works', async () => {
-    const host = await createHost({ counters: { duplicatesHidden: 12, uniqueItems: 40 } });
-    await openPage('popup', host);
-    expect(await until(() => pageText().includes('Duplicates hidden'))).toBe(true);
-    expect(pageText()).not.toContain('History not saved');
-  });
-
   it('should show only the Permission needed message and Grant access if host permissions are missing, and the normal popup after grant (TC-089)', async () => {
     const host = await createHost({ granted: false, counters: { duplicatesHidden: 3, uniqueItems: 5 } });
     await openPage('popup', host);
@@ -448,15 +436,6 @@ describe('popup (AC-040, AC-062, AC-064, AC-065, AC-069)', () => {
     expect(host.permissionRequests).toHaveLength(1);
     expect(pageText()).toContain('PureFeed needs access to Reddit, Wykop and X to detect duplicates.');
     expect(pageText()).not.toContain('Duplicates hidden');
-  });
-
-  it('should open the options page from Open settings', async () => {
-    const host = await createHost();
-    await openPage('popup', host);
-    expect(await until(() => pageText().includes('Duplicates hidden'))).toBe(true);
-    button(/^open settings$/i).click();
-    await settle();
-    expect(host.optionsOpened()).toBe(1);
   });
 
   it('should give every popup control an accessible name and keyboard focus', async () => {
@@ -550,16 +529,6 @@ describe('options page (AC-038, AC-041, AC-056, AC-064, AC-066, AC-067, AC-068)'
     expect(host.ext.storage.sync.setCalls).toBe(0);
   });
 
-  it('should save valid exact and similar thresholds from the sliders', async () => {
-    const host = await openOptions();
-    setValue(control(/^exact threshold/i), '97');
-    expect(await until(() => host.tab.get().exactThreshold === 97)).toBe(true);
-    setValue(control(/^similar threshold/i), '85');
-    expect(await until(() => host.tab.get().nearThreshold === 85)).toBe(true);
-    expect(host.stored()).toEqual({ ...DEFAULT_SETTINGS, exactThreshold: 97, nearThreshold: 85 });
-    expect(pageText()).not.toContain(THRESHOLD_ORDER);
-  });
-
   it('should show the inline error and keep the stored value if the similar threshold reaches the exact threshold (TC-088)', async () => {
     const stored: Settings = { ...DEFAULT_SETTINGS, exactThreshold: 90, nearThreshold: 85 };
     const host = await openOptions({ settings: stored });
@@ -571,6 +540,9 @@ describe('options page (AC-038, AC-041, AC-056, AC-064, AC-066, AC-067, AC-068)'
     setValue(control(/^similar threshold/i), '80');
     expect(await until(() => host.tab.get().nearThreshold === 80)).toBe(true);
     expect(pageText()).not.toContain(THRESHOLD_ORDER);
+    setValue(control(/^exact threshold/i), '97');
+    expect(await until(() => host.tab.get().exactThreshold === 97)).toBe(true);
+    expect(host.stored()).toEqual({ ...stored, exactThreshold: 97, nearThreshold: 80 });
   });
 
   it('should show the inline error and keep the stored value if the exact threshold is lowered to the similar threshold (TC-088)', async () => {

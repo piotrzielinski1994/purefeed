@@ -105,6 +105,10 @@ describe('createIndicator (AC-051, AC-052, AC-059, AC-060)', () => {
   it('should hold the 3 buttons Show, Always show this post and Always show <author> (TC-070)', async () => {
     const { root } = await render();
     expect(labelsOf(root)).toEqual(['Show', 'Always show this post', 'Always show @alice']);
+    for (const button of buttonsOf(root)) {
+      expect(button.getAttribute('type')).toBe('button');
+      expect(button.tabIndex).toBeGreaterThanOrEqual(0);
+    }
   });
 
   it('should drop the author button if the post has no author', async () => {
@@ -140,32 +144,11 @@ describe('createIndicator (AC-051, AC-052, AC-059, AC-060)', () => {
     expect(actions.onAlwaysShowAuthor).toHaveBeenCalledTimes(1);
   });
 
-  it('should use native type=button buttons that stay in the tab order (TC-079)', async () => {
-    const { root } = await render();
-    for (const button of buttonsOf(root)) {
-      expect(button).toBeInstanceOf(HTMLButtonElement);
-      expect(button.getAttribute('type')).toBe('button');
-      expect(button.tabIndex).toBeGreaterThanOrEqual(0);
-      expect(button.disabled).toBe(false);
-    }
-  });
-
-  it('should show a focus ring on keyboard focus (TC-079)', async () => {
-    const { root } = await render();
-    expect(cssOf(root)).toMatch(FOCUS_VISIBLE);
-  });
-
   it('should reset inherited page CSS at the host and cap the height at 56 px (TC-080)', async () => {
     const { root } = await render();
     const css = cssOf(root);
     expect(css).toMatch(HOST_RESET);
     expect(css).toMatch(MAX_HEIGHT);
-  });
-});
-
-describe('PLATFORM_LABEL', () => {
-  it('should name the 3 platforms Reddit, Wykop and X', async () => {
-    const { PLATFORM_LABEL } = await loadIndicator();
-    expect(PLATFORM_LABEL).toEqual({ reddit: 'Reddit', wykop: 'Wykop', x: 'X' });
+    expect(css).toMatch(FOCUS_VISIBLE);
   });
 });

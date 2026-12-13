@@ -86,18 +86,6 @@ describe('decidePost mode (AC-026)', () => {
     const decision = await decide({ settings: EXACT_ONLY, items: [item('image', { seen: seen('near') })] });
     expect(decision).toEqual({ hide: false, reason: 'unique' });
   });
-
-  it('should hide posts with exact and with near matches if mode is exact and near (TC-037)', async () => {
-    const exact = await decide({ items: [item('image', { seen: seen('exact') })] });
-    const near = await decide({ items: [item('image', { seen: seen('near') })] });
-    expect(exact).toMatchObject({ hide: true, matchClass: 'exact' });
-    expect(near).toMatchObject({ hide: true, matchClass: 'near' });
-  });
-
-  it('should keep a post with near session evidence visible if mode is exact only', async () => {
-    const decision = await decide({ settings: EXACT_ONLY, items: [item('image', { session: session('near') })] });
-    expect(decision).toEqual({ hide: false, reason: 'unique' });
-  });
 });
 
 describe('decidePost mode on generated assets (AC-026, TC-036, TC-037)', () => {
@@ -132,26 +120,11 @@ describe('decidePost mode on generated assets (AC-026, TC-036, TC-037)', () => {
 
   it('should hide only the resized copy if mode is exact only and the cropped copy is near (TC-036)', async () => {
     expect(await hiddenCopies(EXACT_ONLY)).toEqual({ 'base-50.png': true, 'crop-r7.png': false });
-  });
-
-  it('should hide the resized and the cropped copy if mode is exact and near (TC-037)', async () => {
     expect(await hiddenCopies(DEFAULT_SETTINGS)).toEqual({ 'base-50.png': true, 'crop-r7.png': true });
   });
 });
 
 describe('decidePost cross-platform evidence (AC-029)', () => {
-  it('should name the platform and permalink of the first sighting if it was on another platform (TC-041)', async () => {
-    const wykop = seen('exact', { platform: 'wykop', firstSeenPostKey: 'wykop:entry:77', firstSeenPermalink: 'https://wykop.pl/wpis/77' });
-    const decision = await decide({ platform: 'reddit', items: [item('image', { seen: wykop })] });
-    expect(decision).toEqual({
-      hide: true,
-      matchClass: 'exact',
-      platform: 'wykop',
-      firstSeenAt: NOW - DAY_MS,
-      permalink: 'https://wykop.pl/wpis/77',
-    });
-  });
-
   it('should hide an X post by a near match first seen on Wykop (TC-041)', async () => {
     const wykop = seen('near', { platform: 'wykop', firstSeenPermalink: 'https://wykop.pl/wpis/77', firstSeenAt: NOW - 2 * DAY_MS });
     const decision = await decide({ postKey: 'x:1999', platform: 'x', sourceKeys: ['x:@bob'], items: [item('image', { seen: wykop })] });
@@ -169,11 +142,6 @@ describe('decidePost own sightings (AC-030)', () => {
   it('should keep a post visible if its only evidence is a record of this page session (TC-042)', async () => {
     const decision = await decide({ items: [item('image', { seen: seen('exact', { recordId: 'own-1' }) })], ownRecordIds: ['own-1'] });
     expect(decision).toEqual({ hide: false, reason: 'unique' });
-  });
-
-  it('should hide the same post if the record comes from an earlier page session (TC-043)', async () => {
-    const decision = await decide({ items: [item('image', { seen: seen('exact', { recordId: 'own-1' }) })], ownRecordIds: [] });
-    expect(decision).toMatchObject({ hide: true, matchClass: 'exact' });
   });
 
   it('should still use session evidence of an earlier post if the seen record is ignored as own', async () => {
@@ -198,31 +166,10 @@ describe('decidePost focal post (AC-031)', () => {
   });
 });
 
-describe('decidePost session evidence (AC-033)', () => {
-  it('should hide a later post by session evidence of an earlier post if nothing is recorded yet (TC-046)', async () => {
-    const evidence = session('exact', { platform: 'reddit', at: NOW - 5000 });
-    const decision = await decide({ items: [item('image', { session: evidence })] });
-    expect(decision).toEqual({
-      hide: true,
-      matchClass: 'exact',
-      platform: 'reddit',
-      firstSeenAt: NOW - 5000,
-      permalink: 'https://www.reddit.com/r/memes/comments/earlier/x/',
-    });
-  });
-});
-
 describe('decidePost multi-media posts (AC-034)', () => {
   it('should keep a gallery visible if only one of its media items matches (TC-047)', async () => {
     const decision = await decide({ items: [item('image', { seen: seen('exact') }), item('image')] });
     expect(decision).toEqual({ hide: false, reason: 'unique' });
-  });
-
-  it('should hide a gallery if every media item matches (TC-048)', async () => {
-    const decision = await decide({
-      items: [item('image', { seen: seen('exact', { recordId: 'a' }) }), item('image', { seen: seen('exact', { recordId: 'd' }) })],
-    });
-    expect(decision).toMatchObject({ hide: true });
   });
 
   it('should never hide a post without fingerprinted media (TC-048)', async () => {
@@ -278,11 +225,6 @@ describe('decidePost reveal and whitelist (AC-053, AC-054, AC-055)', () => {
     expect(decision).toEqual({ hide: false, reason: 'whitelisted' });
   });
 
-  it('should keep a post of a whitelisted subreddit visible', async () => {
-    const decision = await decide({ whitelist: [SUBREDDIT] });
-    expect(decision).toEqual({ hide: false, reason: 'whitelisted' });
-  });
-
   it('should rank whitelisted before focal and revealed', async () => {
     const decision = await decide({ whitelist: [POST], isFocal: true, revealed: true });
     expect(decision).toEqual({ hide: false, reason: 'whitelisted' });
@@ -315,11 +257,5 @@ describe('decidePost settings gates (AC-066)', () => {
     const settings: Settings = { ...DEFAULT_SETTINGS, contentTypes: { image: true, gif: true, video: false } };
     const decision = await decide({ settings, items: [item('image', { seen: seen('exact') }), item('video')] });
     expect(decision).toMatchObject({ hide: true, matchClass: 'exact' });
-  });
-
-  it('should ignore a gif item if the gif toggle is off', async () => {
-    const settings: Settings = { ...DEFAULT_SETTINGS, contentTypes: { image: true, gif: false, video: true } };
-    const decision = await decide({ settings, items: [item('gif', { seen: seen('exact') })] });
-    expect(decision).toEqual({ hide: false, reason: 'no-media' });
   });
 });

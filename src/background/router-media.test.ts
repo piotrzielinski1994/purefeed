@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { imageFp, randomHashes } from '../../test/helpers/fingerprints.ts';
 import type { DecodeResult, GrayFrame } from '../shared/types.ts';
-import { decodeDecodeResult, encodeGrayFrame } from '../shared/wire.ts';
+import { encodeGrayFrame } from '../shared/wire.ts';
 import type { MediaService } from './media-service.ts';
 import { createRouter, type RouterDeps } from './router.ts';
 
@@ -27,15 +27,6 @@ function recordingMedia() {
 }
 
 describe('router media requests (AC-008, AC-013)', () => {
-  it('should answer media/fingerprint with the wire-encoded result of the media service', async () => {
-    const { media, calls } = recordingMedia();
-    const router = createRouter({ ...unused, media });
-    const req = { url: 'https://i.redd.it/a.png', contentType: 'image' as const, posterUrl: null };
-    const wire = await router({ type: 'media/fingerprint', req }, SENDER);
-    expect(calls).toEqual([req]);
-    expect(decodeDecodeResult(JSON.parse(JSON.stringify(wire)))).toEqual(OK);
-  });
-
   it('should decode wire frames before media/frames reaches the media service', async () => {
     const { media, calls } = recordingMedia();
     const router = createRouter({ ...unused, media });

@@ -32,27 +32,6 @@ describe('watchUrl (AC-047)', () => {
     expect(changes).toEqual(['https://www.reddit.com/r/pics/']);
   });
 
-  it('should report nothing if the URL does not change', async () => {
-    const { watchUrl } = await loadNavigation();
-    const changes: string[] = [];
-    const stop = watchUrl(window, (href) => changes.push(href), 10);
-    await wait(60);
-    stop();
-    expect(changes).toEqual([]);
-  });
-
-  it('should report each of 2 navigations', async () => {
-    const { watchUrl } = await loadNavigation();
-    const changes: string[] = [];
-    const stop = watchUrl(window, (href) => changes.push(href), 10);
-    history.pushState({}, '', '/r/a/');
-    await wait(60);
-    history.pushState({}, '', '/r/b/');
-    await wait(60);
-    stop();
-    expect(changes).toEqual(['https://www.reddit.com/r/a/', 'https://www.reddit.com/r/b/']);
-  });
-
   it('should report nothing after stop', async () => {
     const { watchUrl } = await loadNavigation();
     const changes: string[] = [];

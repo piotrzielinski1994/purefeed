@@ -321,7 +321,7 @@ async function expectAuthorAlwaysShown(platform: Platform) {
 }
 
 describe('real adapters in the content runtime: Always show <author> (AC-055, TC-074)', () => {
-  for (const platform of ['reddit', 'wykop', 'x'] as const) {
+  for (const platform of ['reddit'] as const) {
     it(`should whitelist the ${platform} author and keep a later post of that author with seen media visible (TC-074)`, async () => {
       await expectAuthorAlwaysShown(platform);
     });

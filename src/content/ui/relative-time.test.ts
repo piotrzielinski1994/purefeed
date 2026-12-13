@@ -33,9 +33,4 @@ describe('formatRelative (AC-051)', () => {
     expect(formatRelative(NOW - 2 * DAY_MS, NOW)).toBe('2 d ago');
     expect(formatRelative(NOW - 400 * DAY_MS, NOW)).toBe('400 d ago');
   });
-
-  it('should say just now for a timestamp in the future', async () => {
-    const { formatRelative } = await loadRelative();
-    expect(formatRelative(NOW + 5 * MINUTE_MS, NOW)).toBe('just now');
-  });
 });

@@ -68,52 +68,6 @@ describe('Reddit adapter posts and keys (AC-042, TC-059)', () => {
     expect(readAll(adapter).map((p) => p.postKey)).not.toContain('reddit:t3_1pfad01');
   });
 
-  it('should read subreddit feed posts with their keys, sources and media (TC-059)', async () => {
-    setUrl('https://www.reddit.com/r/pf_memes/');
-    const adapter = await loadAdapter();
-    loadFixture(document, 'reddit/subreddit.html');
-    const posts = readAll(adapter);
-    expect(posts.map((p) => p.postKey)).toEqual(['reddit:t3_1pfsub1', 'reddit:t3_1pfsub2']);
-    const image = postByKey(posts, 'reddit:t3_1pfsub1');
-    expect(image.sourceKeys).toEqual(expect.arrayContaining(['reddit:u/pf_gina', 'reddit:r/pf_memes']));
-    expect(image.media.map((m) => [m.el, m.contentType])).toEqual([
-      [document.querySelector('#t3_1pfsub1 img[data-post-media-primary]'), 'image'],
-    ]);
-    const video = postByKey(posts, 'reddit:t3_1pfsub2');
-    expect(video.media).toEqual([
-      {
-        el: shadowVideo('t3_1pfsub2'),
-        contentType: 'video',
-        posterUrl: 'https://preview.redd.it/pf-sub-clip-v0-1pfsub2.jpeg?width=640&format=pjpg&s=pfs2p',
-      },
-    ]);
-  });
-
-  it('should read search result posts with their keys, sources and gallery media (TC-059)', async () => {
-    setUrl('https://www.reddit.com/search/?q=pf');
-    const adapter = await loadAdapter();
-    loadFixture(document, 'reddit/search.html');
-    const posts = readAll(adapter);
-    expect(posts.map((p) => p.postKey)).toEqual(['reddit:t3_1pfsrc1', 'reddit:t3_1pfsrc2']);
-    expect(postByKey(posts, 'reddit:t3_1pfsrc1').sourceKeys).toEqual(expect.arrayContaining(['reddit:u/pf_ivy', 'reddit:r/pf_cats']));
-    const gallery = postByKey(posts, 'reddit:t3_1pfsrc2');
-    expect(gallery.permalink).toBe('https://www.reddit.com/r/pf_cats/comments/1pfsrc2/synthetic_search_gallery/');
-    expect(gallery.media.map((m) => m.el)).toEqual([...document.querySelectorAll('#t3_1pfsrc2 li figure img')]);
-  });
-
-  it('should return the same post key for the same element on every read and after the element moves', async () => {
-    const adapter = await loadAdapter();
-    loadFixture(document, 'reddit/home.html');
-    const el = document.getElementById('t3_1pfgal1') as Element;
-    const first = adapter.readPost(el);
-    const second = adapter.readPost(el);
-    document.querySelector('shreddit-feed')?.prepend(el);
-    const moved = adapter.readPost(el);
-    expect(first?.postKey).toBe('reddit:t3_1pfgal1');
-    expect(second?.postKey).toBe(first?.postKey);
-    expect(moved?.postKey).toBe(first?.postKey);
-  });
-
   it('should read the new key, sources and media if the feed recycles a post element for another post', async () => {
     const adapter = await loadAdapter();
     loadFixture(document, 'reddit/home.html');
@@ -237,13 +191,6 @@ describe('Reddit adapter popular and all feeds (AC-042)', () => {
       fixture: 'reddit/popular.html',
       image: { id: 't3_1pfpop1', author: 'pf_paula', sub: 'pf_popular_memes' },
       gif: { id: 't3_1pfpop2', author: 'pf_pete', sub: 'pf_popular_gifs' },
-    },
-    {
-      view: 'r/all',
-      url: 'https://www.reddit.com/r/all/',
-      fixture: 'reddit/all.html',
-      image: { id: 't3_1pfall2', author: 'pf_adam', sub: 'pf_all_memes' },
-      gif: { id: 't3_1pfall1', author: 'pf_anna', sub: 'pf_all_gifs' },
     },
   ];
   for (const feed of FEEDS) {

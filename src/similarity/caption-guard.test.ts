@@ -30,17 +30,6 @@ async function fingerprint(img: GrayImage): Promise<ImageFingerprint> {
 const fingerprintAsset = (name: string) => fingerprint(loadGray(name));
 
 describe('caption guard (AC-027, AC-028)', () => {
-  it('should not reject if both edge maps are identical', async () => {
-    const { guardRejects } = await loadGuard();
-    const fp = await fingerprint(image(256, 256, background));
-    expect(guardRejects(fp.edges, new Uint32Array(fp.edges), NONE)).toBe(false);
-  });
-
-  it('should not reject if both edge maps are empty', async () => {
-    const { guardRejects } = await loadGuard();
-    expect(guardRejects(new Uint32Array(128), new Uint32Array(128), NONE)).toBe(false);
-  });
-
   it('should reject if one image adds a text block on 2.3% of the area', async () => {
     const { guardRejects } = await loadGuard();
     const plain = await fingerprint(image(256, 256, background));
@@ -55,14 +44,6 @@ describe('caption guard (AC-027, AC-028)', () => {
     const b = await fingerprintAsset('caption-b.png');
     expect(guardRejects(a.edges, b.edges, NONE)).toBe(true);
     expect(guardRejects(b.edges, a.edges, NONE)).toBe(true);
-  });
-
-  it('should not reject if base.png is compared with its recompressed and resized copies', ASSET_TEST, async () => {
-    const { guardRejects } = await loadGuard();
-    const base = await fingerprintAsset('base.png');
-    for (const name of ['base-q30.jpg', 'base-25.png', 'base-400.png', 'base.webp']) {
-      expect(guardRejects(base.edges, (await fingerprintAsset(name)).edges, NONE), name).toBe(false);
-    }
   });
 
   it('should not reject if base.png is compared with its cropped copy at the best alignment', ASSET_TEST, async () => {

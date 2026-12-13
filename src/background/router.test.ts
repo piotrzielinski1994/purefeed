@@ -69,15 +69,8 @@ describe('background router (AC-007, AC-036, AC-040, AC-041, AC-061, AC-064)', (
         null,
       ],
     });
-  });
-
-  it('should still match stored records if a new router starts over the same IndexedDB after the background stops (TC-007)', async () => {
-    const first = await boot();
-    const { recordId } = (await first.send(record(A))) as { recordId: string };
-    await first.repository.flush();
-    const second = await boot({ ext: first.ext.restart(), factory: first.factory });
-    const response = (await second.send(lookup(flip(A, 1)))) as { matches: Array<{ recordId: string } | null> };
-    expect(response.matches[0]?.recordId).toBe(recordId);
+    expect(await bg.send({ type: 'log/warn', message: 'PureFeed: generic fallback active' })).toEqual({ ok: true });
+    expect(bg.logs).toEqual(['PureFeed: generic fallback active']);
   });
 
   it('should keep records, settings, whitelist and counters if the browser restarts (TC-050)', async () => {
@@ -138,12 +131,6 @@ describe('background router (AC-007, AC-036, AC-040, AC-041, AC-061, AC-064)', (
     expect(bg.whitelist.list()).toEqual([source]);
     expect(bg.ext.storage.local.dump()).toMatchObject({ whitelist: [source], counters: { duplicatesHidden: 1, uniqueItems: 0 } });
     expect(bg.ext.storage.sync.dump()).toEqual({});
-  });
-
-  it('should pass log/warn messages to the log', async () => {
-    const bg = await boot();
-    expect(await bg.send({ type: 'log/warn', message: 'PureFeed: generic fallback active' })).toEqual({ ok: true });
-    expect(bg.logs).toEqual(['PureFeed: generic fallback active']);
   });
 
   it('should report historyPersisted false and keep matching in memory if IndexedDB fails to open (AC-040)', async () => {

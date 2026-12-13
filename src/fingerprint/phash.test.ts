@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { loadGray } from '../../test/helpers/assets.ts';
-import type { GrayImage } from '../shared/types.ts';
 
 const loadPhash = () => import('./phash.ts');
 const ASSET_TEST = { timeout: 60_000 };
@@ -17,24 +16,7 @@ function distance(a: Uint32Array, b: Uint32Array): number {
   return d;
 }
 
-function copy(img: GrayImage): GrayImage {
-  return { width: img.width, height: img.height, data: new Uint8Array(img.data) };
-}
-
 describe('pHash64 (AC-008, AC-010)', () => {
-  it('should return 2 words of 64 bits if an image is hashed', ASSET_TEST, async () => {
-    const { pHash64 } = await loadPhash();
-    const hash = pHash64(loadGray('base.png'));
-    expect(hash).toBeInstanceOf(Uint32Array);
-    expect(hash.length).toBe(2);
-  });
-
-  it('should return equal hashes if 2 copies of the same pixels are hashed', ASSET_TEST, async () => {
-    const { pHash64 } = await loadPhash();
-    const base = loadGray('base.png');
-    expect(Array.from(pHash64(copy(base)))).toEqual(Array.from(pHash64(base)));
-  });
-
   it('should keep the hash within 3 bits if base.png is resized to 25% or 400%', ASSET_TEST, async () => {
     const { pHash64 } = await loadPhash();
     const base = pHash64(loadGray('base.png'));

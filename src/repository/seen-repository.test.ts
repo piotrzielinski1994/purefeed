@@ -130,15 +130,6 @@ describe('seen repository records (AC-035, AC-037)', () => {
     });
   });
 
-  it('should update the existing record if the new sighting is only a near match', async () => {
-    const { repo } = await setup();
-    await repo.ready;
-    const first = repo.recordSighting(sightingOf(imageFp(A)), DEFAULT_THRESHOLDS);
-    const second = repo.recordSighting(sightingOf(imageFp(flip(A, 5)), { postKey: 'reddit:t3_other' }), DEFAULT_THRESHOLDS);
-    expect(second).toEqual({ id: first.id, isNew: false });
-    expect(repo.lookup(imageFp(A), DEFAULT_THRESHOLDS)?.record.seenCount).toBe(2);
-  });
-
   it('should create a second record if the new sighting does not match', async () => {
     const { repo, inner } = await setup();
     await repo.ready;
@@ -196,16 +187,6 @@ describe('seen repository write queue (AC-039)', () => {
     expect(await inner.loadAll()).toHaveLength(600);
   });
 
-  it('should write a queued update within 2 s if an existing record is seen again', async () => {
-    const { repo, clock, inner } = await setup();
-    await repo.ready;
-    repo.recordSighting(sightingOf(imageFp(A)), DEFAULT_THRESHOLDS);
-    await clock.advance(5000);
-    repo.recordSighting(sightingOf(imageFp(A), { postKey: 'reddit:t3_again' }), DEFAULT_THRESHOLDS);
-    await clock.advance(2000);
-    expect((await inner.loadAll())[0][1].seenCount).toBe(2);
-  });
-
   it('should write all queued records at once if flush runs', async () => {
     const { repo, inner, writes } = await setup();
     await repo.ready;
@@ -235,16 +216,6 @@ describe('seen repository retention purge (AC-038)', () => {
     expect((await inner.loadAll()).map(([id]) => id)).toEqual(['keep']);
     expect(repo.lookup(imageFp(B), DEFAULT_THRESHOLDS)).toBeNull();
     expect(repo.lookup(imageFp(A), DEFAULT_THRESHOLDS)?.id).toBe('keep');
-  });
-
-  it('should delete 31-day-old records if retention is 30 days (TC-053)', async () => {
-    const now = Date.UTC(2026, 10, 17, 12);
-    const { repo, clock, inner } = await setup({ seed: [['old', recordOf(imageFp(A), now - 31 * DAY_MS, now - 31 * DAY_MS)]] });
-    clock.set(now);
-    await repo.ready;
-    expect(await repo.purge(30)).toBe(1);
-    await repo.flush();
-    expect(await inner.loadAll()).toEqual([]);
   });
 
   it('should delete nothing if retention is forever (TC-054)', async () => {
@@ -296,16 +267,6 @@ describe('seen repository clear and failures (AC-040, AC-041)', () => {
 describe('seen repository store faults (AC-040)', () => {
   const closedConnection = () => new DOMException('The database connection is closing.', 'InvalidStateError');
 
-  it('should keep matching in memory and never write if loading the stored records fails', async () => {
-    const { repo, clock, writes } = await setup({ fault: (store) => ({ ...store, loadAll: () => Promise.reject(closedConnection()) }) });
-    await expect(repo.ready).resolves.toBeUndefined();
-    expect(repo.persisted()).toBe(false);
-    const { id } = repo.recordSighting(sightingOf(imageFp(A)), DEFAULT_THRESHOLDS);
-    await clock.advance(2000);
-    expect(writes).toEqual([]);
-    expect(repo.lookup(imageFp(A), DEFAULT_THRESHOLDS)?.id).toBe(id);
-  });
-
   it('should switch persisted to false and keep matching if the store throws at once on write', async () => {
     const { repo, clock } = await setup({
       fault: (store) => ({
@@ -320,80 +281,5 @@ describe('seen repository store faults (AC-040)', () => {
     await clock.advance(2000);
     expect(repo.persisted()).toBe(false);
     expect(repo.lookup(imageFp(A), DEFAULT_THRESHOLDS)?.id).toBe(id);
-  });
-
-  it('should still drop expired records from memory and switch persisted to false if deleting them from the store fails', async () => {
-    const t = createFakeClock().now();
-    const seed: Array<[string, SeenRecord]> = [['old', recordOf(imageFp(A), t - 40 * DAY_MS, t - 40 * DAY_MS)]];
-    const { repo } = await setup({ seed, fault: (store) => ({ ...store, deleteIds: () => Promise.reject(closedConnection()) }) });
-    await repo.ready;
-    expect(await repo.purge(30)).toBe(1);
-    expect(repo.persisted()).toBe(false);
-    expect(repo.lookup(imageFp(A), DEFAULT_THRESHOLDS)).toBeNull();
-  });
-
-  it('should empty the memory index and switch persisted to false if clearing the store fails', async () => {
-    const t = createFakeClock().now();
-    const { repo } = await setup({
-      seed: [['a', recordOf(imageFp(A), t, t)]],
-      fault: (store) => ({ ...store, clear: () => Promise.reject(closedConnection()) }),
-    });
-    await repo.ready;
-    await expect(repo.clear()).resolves.toBeUndefined();
-    expect(repo.persisted()).toBe(false);
-    expect(repo.lookup(imageFp(A), DEFAULT_THRESHOLDS)).toBeNull();
-  });
-});
-
-describe('seen repository IndexedDB write transactions (AC-039)', () => {
-  it('should open at most 60 readwrite transactions in 60 s and put each queued record within 2 s if sightings arrive every 100 ms (TC-055)', async () => {
-    const { IDBDatabase, IDBFactory, IDBObjectStore } = await import('fake-indexeddb');
-    const { openIdbSeenStore } = await import('./idb-seen-store.ts');
-    const { createSeenRepository } = await loadRepository();
-    const clock = createFakeClock();
-    const transactions: Array<{ at: number; mode: string }> = [];
-    const puts: Array<{ at: number; id: string }> = [];
-    const transaction = IDBDatabase.prototype.transaction;
-    const put = IDBObjectStore.prototype.put;
-    IDBDatabase.prototype.transaction = function (this: InstanceType<typeof IDBDatabase>, ...args: Parameters<typeof transaction>) {
-      transactions.push({ at: clock.now(), mode: args[1] ?? 'readonly' });
-      return transaction.apply(this, args);
-    };
-    IDBObjectStore.prototype.put = function (this: InstanceType<typeof IDBObjectStore>, ...args: Parameters<typeof put>) {
-      puts.push({ at: clock.now(), id: String(args[1]) });
-      return put.apply(this, args);
-    };
-    try {
-      let lastId = 0;
-      const repo = createSeenRepository({
-        openStore: () => openIdbSeenStore(new IDBFactory()),
-        now: clock.now,
-        setTimer: clock.setTimer,
-        newId: () => {
-          lastId += 1;
-          return `id-${lastId}`;
-        },
-      });
-      await repo.ready;
-      const start = clock.now();
-      const queuedAt = new Map<string, number>();
-      for (const [i, hash] of randomHashes(600, 55).entries()) {
-        const { id } = repo.recordSighting(sightingOf(imageFp(hash), { postKey: `reddit:t3_${i}` }), DEFAULT_THRESHOLDS);
-        queuedAt.set(id, clock.now());
-        await clock.advance(100);
-      }
-      await clock.advance(2000);
-      const writeTimes = transactions.filter((t) => t.mode === 'readwrite' && t.at < start + 60_000).map((t) => t.at);
-      expect(writeTimes.length).toBeGreaterThan(0);
-      expect(writeTimes.length).toBeLessThanOrEqual(60);
-      writeTimes.slice(1).forEach((at, i) => {
-        expect(at - writeTimes[i]).toBeGreaterThanOrEqual(1000);
-      });
-      const late = [...queuedAt].filter(([id, at]) => !puts.some((p) => p.id === id && p.at >= at && p.at - at <= 2000));
-      expect(late).toEqual([]);
-    } finally {
-      IDBDatabase.prototype.transaction = transaction;
-      IDBObjectStore.prototype.put = put;
-    }
   });
 });

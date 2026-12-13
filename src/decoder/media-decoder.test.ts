@@ -1,11 +1,9 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { assetPath, loadGray } from '../../test/helpers/assets.ts';
+import { loadGray } from '../../test/helpers/assets.ts';
 import { createMediaFakes, type FakeMedia, type FakeRoute, installFakeMedia, videoFromAsset } from '../../test/helpers/fake-media.ts';
 import { DEFAULT_THRESHOLDS } from '../../test/helpers/fingerprints.ts';
 import { fingerprintSequence, sampleTimestamps } from '../fingerprint/frame-sequence.ts';
-import { decodeGif, fingerprintGif } from '../fingerprint/gif-decoder.ts';
 import { resizeArea } from '../fingerprint/gray.ts';
 import { fingerprintImage } from '../fingerprint/image-fingerprint.ts';
 import type { DecodeResult, Fingerprint, GrayFrame } from '../shared/types.ts';
@@ -83,16 +81,6 @@ describe('media decoder (AC-008, AC-012, AC-014, AC-020, AC-021, AC-022, AC-070)
     expect(matchClass(expectOk(result), expected)).toBe('exact');
   });
 
-  it('should give equal fingerprints if the same image bytes come from 2 URLs with another query string and CDN host (TC-009)', async () => {
-    const urls = ['https://i.redd.it/same.png?width=640', 'https://preview.redd.it/same.png?width=320&format=png'];
-    const { decoder, calls } = await setup(Object.fromEntries(urls.map((url) => [url, { asset: 'base.png', mime: 'image/png' }])));
-    const [first, second] = (await Promise.all(urls.map((url) => decoder.decode({ url, contentType: 'image', posterUrl: null })))).map(
-      expectOk,
-    );
-    expect(calls.map((c) => c.url)).toEqual(urls);
-    expect(second).toEqual(first);
-  });
-
   it('should skip with host-not-allowed and start no request if the URL is not on a media CDN host', async () => {
     const { decoder, calls } = await setup();
     const results = await Promise.all([
@@ -105,6 +93,8 @@ describe('media decoder (AC-008, AC-012, AC-014, AC-020, AC-021, AC-022, AC-070)
       { status: 'skipped', reason: 'host-not-allowed' },
       { status: 'skipped', reason: 'host-not-allowed' },
     ]);
+    const badPoster = await decoder.decode({ url: VIDEO_URL, contentType: 'video', posterUrl: 'https://media2.test/poster.jpg' });
+    expect(badPoster.status).toBe('skipped');
     expect(calls).toEqual([]);
     expect(media.videos).toEqual([]);
   });
@@ -113,22 +103,6 @@ describe('media decoder (AC-008, AC-012, AC-014, AC-020, AC-021, AC-022, AC-070)
     const { decoder } = await setup();
     const result = await decoder.decode({ url: 'https://pbs.twimg.com/media/missing.jpg', contentType: 'image', posterUrl: null });
     expect(result).toEqual({ status: 'skipped', reason: 'fetch-failed' });
-  });
-
-  it('should give content type gif and a frame sequence if image bytes hold an animated GIF (TC-018 unit, TC-020)', async () => {
-    const { decoder } = await setup();
-    const result = await decoder.decode({ url: GIF_URL, contentType: 'image', posterUrl: null });
-    const expected = fingerprintGif(decodeGif(new Uint8Array(readFileSync(assetPath('loop.gif')))));
-    if (!expected) throw new Error('loop.gif has no fingerprint');
-    expect(result).toMatchObject({ status: 'ok', contentType: 'gif', fingerprint: { kind: 'sequence' } });
-    expect(matchClass(expectOk(result), expected)).toBe('exact');
-    expect((expectOk(result) as Extract<Fingerprint, { kind: 'sequence' }>).timestamps).toHaveLength(3);
-  });
-
-  it('should keep content type image if a GIF has a single frame', async () => {
-    const { decoder } = await setup();
-    const result = await decoder.decode({ url: STATIC_GIF_URL, contentType: 'image', posterUrl: null });
-    expect(result).toMatchObject({ status: 'ok', contentType: 'image', fingerprint: { kind: 'image' } });
   });
 
   it('should give the poster fingerprint and neither request the video URL nor create a video element if a video is requested (AC-021)', async () => {
@@ -141,25 +115,14 @@ describe('media decoder (AC-008, AC-012, AC-014, AC-020, AC-021, AC-022, AC-070)
     expect(matchClass(expectOk(result), { kind: 'poster', hash: expected.hash })).toBe('exact');
     expect(calls.map((c) => c.url)).toEqual([POSTER_URL]);
     expect(media.videos).toEqual([]);
+    const gif = await decoder.decode({ url: VIDEO_URL, contentType: 'gif', posterUrl: POSTER_URL });
+    expect(gif).toMatchObject({ status: 'ok', contentType: 'gif', fingerprint: { kind: 'poster' } });
   });
 
-  it('should give content type gif and a poster-only fingerprint if the adapter marks a video as GIF (AC-014)', async () => {
+  it('should use the poster if no page video frame was sampled, and skip with no-poster without one', async () => {
     const { decoder } = await setup();
-    media.addVideo(VIDEO_URL, videoFromAsset('loop.mp4'));
-    const result = await decoder.decode({ url: VIDEO_URL, contentType: 'gif', posterUrl: POSTER_URL });
-    expect(result).toMatchObject({ status: 'ok', contentType: 'gif', fingerprint: { kind: 'poster' } });
-  });
-
-  it('should not request a poster URL that is not on a media CDN host', async () => {
-    const { decoder, calls } = await setup();
-    media.addVideo(VIDEO_URL, { mode: 'tainted', durationS: 20 });
-    const result = await decoder.decode({ url: VIDEO_URL, contentType: 'video', posterUrl: 'https://media2.test/poster.jpg' });
-    expect(result.status).toBe('skipped');
-    expect(calls).toEqual([]);
-  });
-
-  it('should hash frames sampled from a page video into a frame sequence (blob source)', async () => {
-    const { decoder } = await setup();
+    expect(await decoder.hashFrames([], 20, POSTER_URL)).toMatchObject({ status: 'ok', fingerprint: { kind: 'poster' } });
+    expect(await decoder.hashFrames([], 20, null)).toEqual({ status: 'skipped', reason: 'no-poster' });
     const spec = videoFromAsset('clip.mp4');
     if (spec.mode !== 'ok') throw new Error('asset spec');
     const expected = await expectedVideoFp('clip.mp4');
@@ -170,11 +133,5 @@ describe('media decoder (AC-008, AC-012, AC-014, AC-020, AC-021, AC-022, AC-070)
     const result = await decoder.hashFrames(frames, spec.durationS, POSTER_URL);
     expect(result).toMatchObject({ status: 'ok', fingerprint: { kind: 'sequence' } });
     expect(matchClass(expectOk(result), expected)).toBe('exact');
-  });
-
-  it('should use the poster if no page video frame was sampled, and skip with no-poster without one', async () => {
-    const { decoder } = await setup();
-    expect(await decoder.hashFrames([], 20, POSTER_URL)).toMatchObject({ status: 'ok', fingerprint: { kind: 'poster' } });
-    expect(await decoder.hashFrames([], 20, null)).toEqual({ status: 'skipped', reason: 'no-poster' });
   });
 });

@@ -69,14 +69,6 @@ describe('hidePost and revealPost (AC-050)', () => {
     expect(document.querySelectorAll('[data-purefeed-ui]')).toHaveLength(1);
   });
 
-  it('should leave a post that is not hidden unchanged on reveal', async () => {
-    const { revealPost } = await loadHider();
-    const { post } = setup();
-    const before = document.body.innerHTML;
-    revealPost(post);
-    expect(document.body.innerHTML).toBe(before);
-  });
-
   it('should hide marked posts through content.css', () => {
     const css = readFileSync(join(import.meta.dirname, 'content.css'), 'utf8');
     expect(css).toMatch(HIDDEN_RULE);

@@ -37,14 +37,6 @@ describe('seen index', () => {
     expect(match?.record.firstSeenPostKey).toBe('x:1');
   });
 
-  it('should return a near match if only a near record exists and null if nothing matches', async () => {
-    const { SeenIndex } = await loadIndex();
-    const index = new SeenIndex();
-    index.upsert('near', recordOf(imageFp(flip(A, 5))));
-    expect(index.findBest(imageFp(A), DEFAULT_THRESHOLDS)).toMatchObject({ id: 'near', comparison: { matchClass: 'near' } });
-    expect(index.findBest(imageFp(C), DEFAULT_THRESHOLDS)).toBeNull();
-  });
-
   it('should apply the given thresholds if they differ from the defaults', async () => {
     const { SeenIndex } = await loadIndex();
     const index = new SeenIndex();

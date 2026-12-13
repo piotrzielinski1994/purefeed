@@ -110,17 +110,7 @@ describe('createVideoSampler (AC-015, AC-020, AC-022)', () => {
       expect(Math.max(frame.image.width, frame.image.height)).toBe(SIZE);
       expect(frame.image.data).toHaveLength(frame.image.width * frame.image.height);
     }
-  });
-
-  it('should read distinct pixels at distinct timestamps', async () => {
-    const { createVideoSampler } = await loadSampler();
-    const { video, play } = await pageVideo(BLOB_URL);
-    const { done, onDone } = collect();
-    createVideoSampler(video, { targets: TARGETS, size: SIZE, timeoutMs: 10_000, onDone });
-    await play(0, DURATION_S);
-    const frames = done[0] ?? [];
-    const distinct = new Set(frames.map((f) => Buffer.from(f.image.data).toString('base64')));
-    expect(distinct.size).toBeGreaterThan(1);
+    expect(new Set(frames.map((f) => Buffer.from(f.image.data).toString('base64'))).size).toBeGreaterThan(1);
   });
 
   it('should never change play state, position, mute state or volume of the page video (TC-026)', async () => {

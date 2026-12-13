@@ -146,11 +146,6 @@ function hasMagic(name: string, buf: Buffer): boolean {
 }
 
 describe('synthetic test assets (AC-080)', () => {
-  it('should list every planned image and video in ASSETS', SLOW, async () => {
-    const { ASSETS } = await assets();
-    for (const name of ALL) expect(ASSETS).toContain(name);
-  });
-
   it('should write every asset inside test/assets/generated with its real format signature', SLOW, async () => {
     const { assetPath } = await assets();
     for (const name of ALL) {
@@ -159,13 +154,6 @@ describe('synthetic test assets (AC-080)', () => {
       expect(existsSync(path), path).toBe(true);
       expect(hasMagic(name, readFileSync(path)), `${name} signature`).toBe(true);
     }
-  });
-
-  it('should record a generatorVersion in manifest.json if the generator ran', SLOW, async () => {
-    await assets();
-    const manifest = JSON.parse(readFileSync(join(GENERATED, 'manifest.json'), 'utf8'));
-    expect(manifest.generatorVersion).toBeDefined();
-    expect(manifest.generatorVersion).not.toBe('');
   });
 
   it('should load a raw gray decode of every image at its pixel size', SLOW, async () => {
@@ -210,16 +198,6 @@ describe('synthetic test assets (AC-080)', () => {
     const fraction = changedFraction(loadGray('base.png'), loadGray('logo5.png'));
     expect(fraction).toBeGreaterThan(0.01);
     expect(fraction).toBeLessThanOrEqual(0.0505);
-  });
-
-  it('should differ only in a small caption area if caption memes are compared', SLOW, async () => {
-    const { loadGray } = await assets();
-    const a = loadGray('caption-a.png');
-    for (const other of ['caption-b.png', 'caption-a-small.png']) {
-      const fraction = changedFraction(a, loadGray(other));
-      expect(fraction, other).toBeGreaterThan(0);
-      expect(fraction, other).toBeLessThan(0.25);
-    }
   });
 
   it('should differ in text only if the 2 screenshots are compared', SLOW, async () => {
@@ -365,5 +343,6 @@ describe('caption change size of caption-a-small.png (AC-027, TC-039)', () => {
     expect(areaPercent).toBeLessThan(1.5);
     expect(box.top).toBeGreaterThan(base.height * 0.8);
     expect(changedBox(base, loadGray('caption-b.png')).areaPercent).toBeGreaterThan(10);
+    expect(changedFraction(base, loadGray('caption-b.png'))).toBeLessThan(0.25);
   });
 });

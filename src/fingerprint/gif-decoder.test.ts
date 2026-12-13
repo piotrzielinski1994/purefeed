@@ -166,12 +166,6 @@ describe('GIF decoder (AC-015, AC-016)', () => {
     });
   });
 
-  it('should read a 500 ms delay for each frame of loop.gif', ASSET_TEST, async () => {
-    const { decodeGif } = await loadGif();
-    const gif = decodeGif(new Uint8Array(readFileSync(assetPath('loop.gif'))));
-    expect(gif.frames.map((f) => f.delayMs)).toEqual([500, 500, 500]);
-  });
-
   it('should decode the 256-color static GIF of base.png equal to the ffmpeg decode within 1 level', ASSET_TEST, async () => {
     const { decodeGif } = await loadGif();
     const gif = decodeGif(new Uint8Array(readFileSync(assetPath('base-static.gif'))));
@@ -313,23 +307,6 @@ describe('GIF decoder (AC-015, AC-016)', () => {
     expect(pixel(gif.frames[1].rgba, 4, 0, 0)).toEqual([...COLORS[2], 255]);
     expect(pixel(gif.frames[2].rgba, 4, 0, 0)).toEqual([...COLORS[1], 255]);
     expect(pixel(gif.frames[2].rgba, 4, 3, 3)).toEqual([...COLORS[3], 255]);
-  });
-
-  it('should return frames that do not share one pixel buffer', async () => {
-    const { decodeGif } = await loadGif();
-    const gif = decodeGif(
-      buildGif({
-        width: 2,
-        height: 2,
-        palette: COLORS,
-        frames: [
-          { width: 2, height: 2, indices: [1, 1, 1, 1] },
-          { width: 2, height: 2, indices: [2, 2, 2, 2] },
-        ],
-      }),
-    );
-    expect(pixel(gif.frames[0].rgba, 2, 0, 0)).toEqual([...COLORS[1], 255]);
-    expect(pixel(gif.frames[1].rgba, 2, 0, 0)).toEqual([...COLORS[2], 255]);
   });
 });
 
