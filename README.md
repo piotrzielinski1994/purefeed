@@ -135,16 +135,16 @@ A hidden post stays in the page; a bar takes its place:
 
 ### Ticket test categories
 
-| Category                 | Test files                                                                                                                                                                                                                      |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fingerprint algorithms   | `src/fingerprint/phash.test.ts`, `src/fingerprint/edges.test.ts`, `src/fingerprint/image-fingerprint.test.ts`, `src/fingerprint/frame-sequence.test.ts`, `src/fingerprint/gif-decoder.test.ts`                                  |
-| Similarity thresholds    | `src/similarity/compare.test.ts`, `src/similarity/image-similarity.test.ts`, `src/similarity/hamming.test.ts`, `src/similarity/sequence.test.ts`                                                                                |
-| Cross-platform detection | `src/engine/post-decision.test.ts`, `test/adapters/adapters-runtime.test.ts`, `test/e2e/flows.spec.ts`                                                                                                                          |
-| Resize and compression   | `test/similarity/false-positives.test.ts`, `test/e2e/media-pipeline.spec.ts`                                                                                                                                                    |
-| Video frame matching     | `src/fingerprint/frame-sequence.test.ts`, `src/similarity/sequence.test.ts`, `src/content/video-sampler.test.ts`, `test/e2e/flows.spec.ts`, `test/video/video-pipeline.test.ts`                                                 |
-| Dynamic DOM changes      | `src/content/scanner.test.ts`, `src/content/runtime.test.ts`, `src/content/navigation.test.ts`, `test/adapters/reddit-late-player.test.ts`                                                                                      |
-| False positives          | `test/similarity/false-positives.test.ts`, `src/similarity/caption-guard.test.ts`, `test/similarity/crop-tolerance.test.ts`                                                                                                     |
-| IndexedDB persistence    | `src/repository/idb-seen-store.test.ts`, `src/repository/seen-repository.test.ts`, `test/e2e/flows.spec.ts`                                                                                                                     |
+| Category                 | Test files                                                                                                                                                                                     |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fingerprint algorithms   | `src/fingerprint/phash.test.ts`, `src/fingerprint/edges.test.ts`, `src/fingerprint/image-fingerprint.test.ts`, `src/fingerprint/frame-sequence.test.ts`, `src/fingerprint/gif-decoder.test.ts` |
+| Similarity thresholds    | `src/similarity/compare.test.ts`, `src/similarity/image-similarity.test.ts`, `src/similarity/hamming.test.ts`, `src/similarity/sequence.test.ts`                                               |
+| Cross-platform detection | `src/engine/post-decision.test.ts`, `test/adapters/adapters-runtime.test.ts`, `test/e2e/flows.spec.ts`                                                                                         |
+| Resize and compression   | `test/similarity/false-positives.test.ts`, `test/e2e/media-pipeline.spec.ts`                                                                                                                   |
+| Video frame matching     | `src/fingerprint/frame-sequence.test.ts`, `src/similarity/sequence.test.ts`, `src/content/video-sampler.test.ts`, `test/e2e/flows.spec.ts`, `test/video/video-pipeline.test.ts`                |
+| Dynamic DOM changes      | `src/content/scanner.test.ts`, `src/content/runtime.test.ts`, `src/content/navigation.test.ts`, `test/adapters/reddit-late-player.test.ts`                                                     |
+| False positives          | `test/similarity/false-positives.test.ts`, `src/similarity/caption-guard.test.ts`, `test/similarity/crop-tolerance.test.ts`                                                                    |
+| IndexedDB persistence    | `src/repository/idb-seen-store.test.ts`, `src/repository/seen-repository.test.ts`, `test/e2e/flows.spec.ts`                                                                                    |
 
 ### Acceptance criteria
 
