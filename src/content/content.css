@@ -4,6 +4,15 @@ html:not(.purefeed-debug) .purefeed-seen {
 }
 
 html.purefeed-debug .purefeed-seen {
-  outline: 3px solid red !important;
-  outline-offset: -3px !important;
+  position: relative !important;
+}
+
+/* Overlay, not outline: Reddit's positioned shreddit-post paints over its article's outline */
+html.purefeed-debug .purefeed-seen::after {
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 1 !important;
+  border: 3px solid red !important;
+  pointer-events: none !important;
 }
