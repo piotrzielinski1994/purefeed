@@ -1,6 +1,6 @@
 import { storage } from '../compat/browser.ts';
-import { isSeenKey, seenKey, splitSeen } from '../content/seen-store.ts';
 import { PLATFORMS } from '../shared/hosts.ts';
+import { isSeenKey, seenPrefix, splitSeen } from '../shared/seen-store.ts';
 import { DEBUG_KEY, enabledKey, isEnabled } from '../shared/settings.ts';
 
 const EMPTY = 'No seen posts yet.';
@@ -31,7 +31,7 @@ function render(items: Record<string, unknown>, note?: string): void {
   const { seen } = splitSeen(items, Date.now());
   total = rows
     .map(({ site, box, count }) => {
-      const n = [...seen].filter((key) => key.startsWith(seenKey(site, ''))).length;
+      const n = [...seen].filter((key) => key.startsWith(seenPrefix(site))).length;
       count.textContent = format(n);
       box.checked = isEnabled(items[enabledKey(site)]);
       box.disabled = false;

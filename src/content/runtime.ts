@@ -1,7 +1,7 @@
 import { sendMessage, storage, storageChanged } from '../compat/browser.ts';
 import { markedCount } from '../shared/messages.ts';
+import { seenKey, seenPrefix, splitSeen } from '../shared/seen-store.ts';
 import { DEBUG_KEY, enabledKey, isEnabled } from '../shared/settings.ts';
-import { seenKey, splitSeen } from './seen-store.ts';
 import { findPosts, type SiteName } from './sites.ts';
 import { createDwellTracker } from './visibility.ts';
 
@@ -20,7 +20,7 @@ export async function start(site: SiteName): Promise<void> {
   };
   setDebug(items[DEBUG_KEY]);
 
-  const ownSeen = seenKey(site, '');
+  const ownSeen = seenPrefix(site);
   let isOn = isEnabled(items[enabledKey(site)]);
   let reported: number | null = null;
   const recorded = new Set(previous);
