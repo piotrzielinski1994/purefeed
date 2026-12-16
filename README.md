@@ -35,7 +35,7 @@ Needs Firefox >= 128 (`strict_min_version` in the manifest).
 
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Click "Load Temporary Add-on" and select `dist/firefox/manifest.json`.
-3. In `about:addons` -> PureFeed -> Permissions, allow the 3 sites.
+3. Click the PureFeed toolbar icon -> "Grant access" and allow the 3 sites; reload tabs of the 3 sites opened before.
 
 Firefox removes a temporary add-on when it restarts.
 
@@ -43,6 +43,7 @@ Firefox removes a temporary add-on when it restarts.
 
 - A post counts as seen after it stays visible for 1 s: at least 50% of the post, or a part that fills at least 50% of the viewport height.
 - After a page reload, every post seen on an earlier page load gets `display: none` (`.purefeed-seen` in `src/content/content.css`). Posts seen on the current page load stay visible until the next reload.
+- Toolbar popup -> "PureFeed needs access to Reddit, Wykop and X." and "Grant access": shown when access to at least 1 of the 3 sites is missing (Firefox after install, Chrome after you withhold site access).
 - Toolbar popup -> "Debug mode" checkbox: seen posts get a red outline instead of `display: none`. Open tabs switch at once (`storage.local` key `setting:debug`).
 - Toolbar popup -> "Hide seen posts on <platform>" checkbox per platform (on by default): off stops hiding and recording on that platform. Open tabs switch at once.
 - Toolbar popup -> seen count per platform (entries younger than 30 days) and "Clear history": deletes every seen post after an in-popup confirm; open tabs show their posts again at once.

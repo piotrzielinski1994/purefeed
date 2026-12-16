@@ -14,3 +14,14 @@ it('describes the platform toggles, seen counts, Clear history and the badge in 
   expect(usage).toMatch(/badge/i);
   expect(section('Privacy')).toContain('setting:enabled:');
 });
+
+it('should send the user to the popup Grant access in Firefox step 3 and describe Grant access in Usage', () => {
+  const step3 = section('Install in Firefox')
+    .split('\n')
+    .find((line) => line.startsWith('3. '));
+
+  expect(step3).toContain('Grant access');
+  expect(step3).toMatch(/reload/i);
+  expect(step3).not.toContain('about:addons');
+  expect(section('Usage')).toContain('Grant access');
+});
