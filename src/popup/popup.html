@@ -3,72 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <title>PureFeed</title>
-    <style>
-      body {
-        margin: 12px;
-        font: 14px system-ui, sans-serif;
-        white-space: nowrap;
-      }
-      table {
-        width: 100%;
-        border-collapse: collapse;
-      }
-      th {
-        font-weight: 600;
-        text-align: left;
-      }
-      th,
-      td {
-        padding: 2px 8px 2px 0;
-      }
-      .count {
-        text-align: right;
-        font-variant-numeric: tabular-nums;
-      }
-      .toggle {
-        text-align: center;
-      }
-      fieldset {
-        margin: 8px 0 0;
-      }
-      .pattern input[aria-invalid="true"] {
-        outline: 2px solid red;
-      }
-      #access p {
-        margin: 0 0 6px;
-      }
-      #message,
-      #access-message {
-        min-height: 1.2em;
-        margin: 6px 0 0;
-      }
-    </style>
+    <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <div id="access" hidden>
-      <p>PureFeed needs access to Reddit, Wykop and X.</p>
-      <button type="button" id="grant">Grant access</button>
-      <p id="access-message" role="status"></p>
-    </div>
-    <table>
-      <thead>
-        <tr><th>Platform</th><th class="count">Seen posts</th><th class="toggle">Hide seen</th></tr>
-      </thead>
-      <tbody id="platforms"></tbody>
-    </table>
-    <div id="excludes">
-      <p>Excluded paths: regular expressions on path and query, e.g. <code>^/r/</code></p>
-    </div>
-    <p><label><input type="checkbox" id="debug" disabled /> Debug mode: outline seen posts instead of hiding them</label></p>
-    <div>
-      <button type="button" id="clear" disabled>Clear history</button>
-      <span id="confirm" hidden>
-        <span id="confirm-text"></span>
-        <button type="button" id="delete">Delete</button>
-        <button type="button" id="cancel">Cancel</button>
-      </span>
-    </div>
-    <p id="message" role="status"></p>
+    <div id="root"></div>
     <script src="popup.js"></script>
   </body>
 </html>

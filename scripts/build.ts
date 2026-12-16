@@ -1,5 +1,7 @@
+import { execFile } from 'node:child_process';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
+import { promisify } from 'node:util';
 import { build as esbuild } from 'esbuild';
 import { PLATFORM_MATCHES } from '../src/shared/hosts.ts';
 import { encodePng } from './lib/png.ts';
@@ -30,10 +32,12 @@ const ICON_BAR_RIGHT = 0.8;
 
 const ENTRIES: Entry[] = [
   { in: 'src/content/main.ts', out: 'content' },
-  { in: 'src/popup/popup.ts', out: 'popup' },
   { in: 'src/background/main.ts', out: 'background' },
 ];
 const STATIC_FILES = ['src/content/content.css', 'src/popup/popup.html'];
+const TAILWIND_CLI = join(ROOT, 'node_modules', '@tailwindcss', 'cli', 'dist', 'index.mjs');
+const POPUP: Entry = { in: 'src/popup/popup.tsx', out: 'popup' };
+const POPUP_CSS = 'src/popup/popup.css';
 const TARGETS: Record<Target, TargetConfig> = {
   chrome: { esbuildTarget: 'chrome120' },
   firefox: { esbuildTarget: 'firefox128' },
@@ -96,8 +100,14 @@ async function buildTarget(target: Target, outDir: string, version: string): Pro
     target: config.esbuildTarget,
     legalComments: 'none',
     logLevel: 'warning',
+    jsx: 'automatic',
+    define: { 'process.env.NODE_ENV': '"production"' },
   } as const;
-  await esbuild({ ...options, entryPoints: ENTRIES, format: 'iife' });
+  await Promise.all([
+    esbuild({ ...options, entryPoints: ENTRIES, format: 'iife' }),
+    esbuild({ ...options, entryPoints: [POPUP], format: 'iife', minify: true }),
+    promisify(execFile)(process.execPath, [TAILWIND_CLI, '-i', POPUP_CSS, '-o', join(dir, 'popup.css'), '--minify'], { cwd: ROOT }),
+  ]);
   STATIC_FILES.forEach((file) => {
     copyFileSync(join(ROOT, file), join(dir, basename(file)));
   });

@@ -5,7 +5,7 @@ Chrome and Firefox Manifest V3 extension that marks feed posts you already saw o
 ## Prerequisites
 
 - Node 26 and npm 11 (`mise.toml` pins `node = "26.13.1"`); run `mise install` in the repo root.
-- Runtime dependencies: none.
+- Runtime dependencies: `react`, `react-dom` and `@pziel/pureui` (shared purestack UI), bundled into the popup only; the content and background scripts have none.
 
 ## Build
 
@@ -43,10 +43,11 @@ Firefox removes a temporary add-on when it restarts.
 
 - A post counts as seen after it stays visible for 1 s: at least 50% of the post, or a part that fills at least 50% of the viewport height.
 - After a page reload, every post seen on an earlier page load gets `display: none` (`.purefeed-seen` in `src/content/content.css`). Posts seen on the current page load stay visible until the next reload.
+- Toolbar popup: purestack UI (`@pziel/pureui` tokens and components), light or dark after the system setting.
 - Toolbar popup -> "PureFeed needs access to Reddit, Wykop and X." and "Grant access": shown when access to at least 1 of the 3 sites is missing (Firefox after install, Chrome after you withhold site access).
-- Toolbar popup -> "Debug mode" checkbox: seen posts get a red outline instead of `display: none`. Open tabs switch at once (`storage.local` key `setting:debug`).
-- Toolbar popup -> "Hide seen posts on <platform>" checkbox per platform (on by default): off stops hiding and recording on that platform. Open tabs switch at once.
-- Toolbar popup -> "Excluded paths" per platform: one regular expression per input, tested against path and query (`location.pathname + location.search`), e.g. `^/r/(?!popular/)` on Reddit for subreddit pages. A matching page neither hides nor records posts, also after in-app navigation; an invalid expression gets a red outline and is ignored. "Add path" adds an input, "Remove" deletes it; changes save at once.
+- Toolbar popup -> "Debug mode" switch: seen posts get a red outline instead of `display: none`. Open tabs switch at once (`storage.local` key `setting:debug`).
+- Toolbar popup -> "Hide seen posts on <platform>" switch per platform (on by default): off stops hiding and recording on that platform. Open tabs switch at once.
+- Toolbar popup -> "Excluded paths" per platform: one regular expression per input, tested against path and query (`location.pathname + location.search`), e.g. `^/r/(?!popular/)` on Reddit for subreddit pages. A matching page neither hides nor records posts, also after in-app navigation; an invalid expression shows "Invalid regular expression" and is ignored. "Add path" adds an input, "Remove" deletes it; changes save at once.
 - Toolbar popup -> seen count per platform (entries younger than 30 days) and "Clear history": deletes every seen post after an in-popup confirm; open tabs show their posts again at once.
 - Toolbar badge: number of posts hidden (or outlined in debug mode) on the current page load of the tab; empty at 0, `999+` above 999.
 

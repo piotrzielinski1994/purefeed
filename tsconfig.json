@@ -10,7 +10,8 @@
     "allowImportingTsExtensions": true,
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": ["node", "chrome"],
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "jsx": "react-jsx"
   },
   "include": ["src", "scripts", "vitest.config.ts"],
   "exclude": ["dist", "node_modules"]

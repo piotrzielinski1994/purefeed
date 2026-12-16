@@ -45,11 +45,12 @@ const patterns = (label: string) =>
   [...document.querySelectorAll<HTMLInputElement>('input[type="text"]')].filter((input) => nameOf(input) === `Excluded path on ${label}`);
 const type = (input: HTMLInputElement | undefined, value: string) => {
   if (!input) throw new Error('no input');
-  input.value = value;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
   input.dispatchEvent(new Event('input', { bubbles: true }));
 };
 const shown = (el: Element) => !el.closest('[hidden]');
-const checkboxes = () => [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+const checkboxes = () => [...document.querySelectorAll<HTMLButtonElement>('[role="switch"]')];
+const on = (el: Element | undefined) => (el ? el.getAttribute('aria-checked') === 'true' : undefined);
 const platformBoxes = () => checkboxes().filter((b) => nameOf(b).startsWith('Hide seen posts on '));
 const toggle = (label: string) => checkboxes().find((b) => nameOf(b) === `Hide seen posts on ${label}`);
 const debugBox = () => checkboxes().find((b) => nameOf(b).startsWith('Debug mode'));
@@ -79,7 +80,7 @@ const open = async () => {
   background = [];
   installed = [];
   await import('../background/main.ts');
-  await import('./popup.ts');
+  await import('./popup.tsx');
 };
 const loaded = () => vi.waitFor(() => expect(count('Reddit') ?? '').toMatch(/^\d/));
 const seen = (site: string) =>
@@ -166,7 +167,7 @@ afterEach(() => {
 it('shows the stored debug setting and saves the checkbox state', async () => {
   store = { 'setting:debug': true };
   await open();
-  await vi.waitFor(() => expect(debugBox()?.checked).toBe(true));
+  await vi.waitFor(() => expect(on(debugBox())).toBe(true));
 
   debugBox()?.click();
   await vi.waitFor(() => expect(store['setting:debug']).toBe(false));
@@ -177,7 +178,7 @@ it('shows a checked platform checkbox for Reddit, Wykop and X in that order if s
   await loaded();
 
   expect(platformBoxes().map(nameOf)).toEqual(['Hide seen posts on Reddit', 'Hide seen posts on Wykop', 'Hide seen posts on X']);
-  expect(platformBoxes().map((b) => b.checked)).toEqual([true, true, true]);
+  expect(platformBoxes().map(on)).toEqual([true, true, true]);
 });
 
 it('shows a platform unchecked if its setting is stored as false', async () => {
@@ -185,7 +186,7 @@ it('shows a platform unchecked if its setting is stored as false', async () => {
   await open();
   await loaded();
 
-  expect([toggle('Reddit')?.checked, toggle('Wykop')?.checked, toggle('X')?.checked]).toEqual([true, true, false]);
+  expect([on(toggle('Reddit')), on(toggle('Wykop')), on(toggle('X'))]).toEqual([true, true, false]);
 });
 
 it('saves only the changed platform setting at once if a platform checkbox changes', async () => {
@@ -220,7 +221,7 @@ it('shows the seen count in en-US grouping also if the platform is turned off', 
   await loaded();
 
   expect(count('Reddit')).toBe('1,284');
-  expect(toggle('Reddit')?.checked).toBe(false);
+  expect(on(toggle('Reddit'))).toBe(false);
 });
 
 it('shows dashes and disabled controls until the storage read resolves', async () => {
@@ -229,7 +230,7 @@ it('shows dashes and disabled controls until the storage read resolves', async (
   store = buckets('reddit', { t3_a: Date.now() - DAY });
   await open();
 
-  expect(counts()).toEqual(['-', '-', '-']);
+  await vi.waitFor(() => expect(counts()).toEqual(['-', '-', '-']));
   expect(controls()).toHaveLength(5);
   expect(controls().map((c) => c?.disabled)).toEqual([true, true, true, true, true]);
 
@@ -726,7 +727,8 @@ it('should save the non-empty excluded paths of a platform at once if one is add
   await loaded();
 
   await click('Add excluded path on Wykop');
-  expect(patterns('Wykop').map((input) => input.value)).toEqual(['^/tag/', '']);
+  await vi.waitFor(() => expect(patterns('Wykop').map((input) => input.value)).toEqual(['^/tag/', '']));
+  expect(document.activeElement).toBe(patterns('Wykop')[1]);
   expect(store['setting:exclude:wykop']).toEqual(['^/tag/']);
 
   type(patterns('Wykop')[1], '^/mikroblog/');
@@ -742,10 +744,13 @@ it('should flag an invalid excluded path and flag it no more once it is valid', 
   await loaded();
 
   await click('Add excluded path on X');
+  await vi.waitFor(() => expect(patterns('X')).toHaveLength(1));
   type(patterns('X')[0], '(');
-  expect(patterns('X')[0].getAttribute('aria-invalid')).toBe('true');
+  await vi.waitFor(() => expect(patterns('X')[0].getAttribute('aria-invalid')).toBe('true'));
   expect(patterns('X')[0].title).toBe('Invalid regular expression');
+  expect(shownText()).toContain('Invalid regular expression');
 
   type(patterns('X')[0], '(a)');
-  expect(patterns('X')[0].getAttribute('aria-invalid')).toBe('false');
+  await vi.waitFor(() => expect(patterns('X')[0].getAttribute('aria-invalid')).toBe('false'));
+  expect(shownText()).not.toContain('Invalid regular expression');
 });
