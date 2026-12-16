@@ -14,4 +14,10 @@ export const sendMessage = (message: unknown): Promise<unknown> => api().runtime
 
 export const messageReceived = (): Received => api().runtime.onMessage;
 
+export const hasOrigins = (origins: readonly string[]): Promise<boolean> =>
+  new Promise((resolve) => resolve(api().permissions.contains({ origins: [...origins] })));
+
+export const requestOrigins = (origins: readonly string[]): Promise<boolean> =>
+  new Promise((resolve) => resolve(api().permissions.request({ origins: [...origins] })));
+
 export const setBadgeText = (details: chrome.action.BadgeTextDetails): Promise<void> => api().action.setBadgeText(details);

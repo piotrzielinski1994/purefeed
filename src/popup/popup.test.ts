@@ -276,3 +276,255 @@ it('shows an error, reads the counts again and enables Clear history if the remo
   await vi.waitFor(() => expect(counts()).toEqual([String(seen('reddit')), String(seen('wykop')), '0']));
   expect(button('Clear history')?.disabled).toBe(false);
 });
+
+const NOTICE = 'PureFeed needs access to Reddit, Wykop and X.';
+const REQUEST_ERROR = 'Could not request access.';
+const ORIGINS = ['https://www.reddit.com/*', 'https://wykop.pl/*', 'https://x.com/*'];
+
+type Contains = (permissions: { origins?: string[] }) => Promise<boolean>;
+type Request = (permissions: { origins?: string[] }) => Promise<boolean>;
+
+const deferred = <T>() => {
+  let resolve: (value: T) => void = () => undefined;
+  let reject: (reason: unknown) => void = () => undefined;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+const withAccess = (contains: Mock<Contains>, request: Mock<Request> = vi.fn(async () => true), global = 'chrome') => {
+  vi.stubGlobal(global, { storage: { local, onChanged: { addListener: () => undefined } }, permissions: { contains, request } });
+  return { contains, request };
+};
+const at = (s: string) =>
+  [...document.body.querySelectorAll('*')]
+    .filter((el) => shown(el) && text(el).includes(s))
+    .find((el) => ![...el.children].some((c) => text(c).includes(s)));
+const precedes = (a: Node | undefined, b: Node | null | undefined) =>
+  Boolean(a && b && a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+const noticeShown = () => shownText().includes(NOTICE);
+
+it('should show the access notice and an enabled Grant access above the platform table if access is missing', async () => {
+  withAccess(vi.fn(async () => false));
+  await open();
+
+  await vi.waitFor(() => expect(noticeShown()).toBe(true));
+  expect(button('Grant access')?.disabled).toBe(false);
+  expect(precedes(at(NOTICE), document.querySelector('table'))).toBe(true);
+  expect(precedes(button('Grant access'), document.querySelector('table'))).toBe(true);
+});
+
+it('should check access once for exactly the Reddit, Wykop and X origins if the popup opens', async () => {
+  const { contains } = withAccess(vi.fn(async () => false));
+  await open();
+  await loaded();
+
+  await vi.waitFor(() => expect(contains).toHaveBeenCalledTimes(1));
+  expect(contains).toHaveBeenCalledWith({ origins: ORIGINS });
+});
+
+it('should show no access notice and no Grant access if access is granted', async () => {
+  const { contains } = withAccess(vi.fn(async () => true));
+  await open();
+  await loaded();
+
+  await vi.waitFor(() => expect(contains).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(noticeShown()).toBe(false);
+  expect(button('Grant access')).toBeUndefined();
+});
+
+it('should show no access notice and load the rest of the popup until the access check resolves', async () => {
+  const check = deferred<boolean>();
+  withAccess(vi.fn(() => check.promise));
+  store = { 'seen:reddit:t3_a': Date.now() - DAY };
+  await open();
+  await loaded();
+
+  expect(noticeShown()).toBe(false);
+  expect(button('Grant access')).toBeUndefined();
+  expect(counts()).toEqual(['1', '0', '0']);
+  expect(controls().map((c) => c?.disabled)).toEqual([false, false, false, false, false]);
+
+  check.resolve(false);
+  await vi.waitFor(() => expect(noticeShown()).toBe(true));
+});
+
+it('should show no access notice and keep Clear history working if the access check rejects', async () => {
+  const { contains } = withAccess(vi.fn(async () => Promise.reject(new Error('contains failed'))));
+  store = { 'seen:reddit:a': Date.now() - DAY, 'setting:debug': true };
+  await open();
+  await loaded();
+
+  await vi.waitFor(() => expect(contains).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(noticeShown()).toBe(false);
+  expect(button('Grant access')).toBeUndefined();
+  expect(shownText()).not.toContain('Could not');
+
+  await click('Clear history');
+  await click('Delete');
+  await vi.waitFor(() => expect(store).toEqual({ 'setting:debug': true }));
+});
+
+it('should show no access notice and no uncaught error if the access check throws synchronously', async () => {
+  const { contains } = withAccess(
+    vi.fn(() => {
+      throw new Error('contains threw');
+    }),
+  );
+  store = { 'seen:wykop:link-1': Date.now() - DAY };
+  await open();
+  await loaded();
+
+  await vi.waitFor(() => expect(contains).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(noticeShown()).toBe(false);
+  expect(button('Grant access')).toBeUndefined();
+  expect(counts()).toEqual(['0', '1', '0']);
+});
+
+it('should show the access notice with an enabled Grant access next to the read error if access is missing and the storage read fails', async () => {
+  withAccess(vi.fn(async () => false));
+  local.get.mockRejectedValue(new Error('read failed'));
+  await open();
+
+  await vi.waitFor(() => expect(shownText()).toContain('Could not read history.'));
+  await vi.waitFor(() => expect(noticeShown()).toBe(true));
+  expect(button('Grant access')?.disabled).toBe(false);
+  expect(controls().map((c) => c?.disabled)).toEqual([true, true, true, true, true]);
+});
+
+it('should request access for the 3 origins within the click and disable Grant access if Grant access is clicked', async () => {
+  const pending = deferred<boolean>();
+  const { request } = withAccess(
+    vi.fn(async () => false),
+    vi.fn(() => pending.promise),
+  );
+  await open();
+  await vi.waitFor(() => expect(button('Grant access')?.disabled).toBe(false));
+
+  button('Grant access')?.click();
+
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith({ origins: ORIGINS });
+  await vi.waitFor(() => expect(button('Grant access')?.disabled).toBe(true));
+  expect(noticeShown()).toBe(true);
+});
+
+it('should send no second request if Grant access is clicked again while the request is pending', async () => {
+  const pending = deferred<boolean>();
+  const { request } = withAccess(
+    vi.fn(async () => false),
+    vi.fn(() => pending.promise),
+  );
+  await open();
+  await click('Grant access');
+  await vi.waitFor(() => expect(button('Grant access')?.disabled).toBe(true));
+
+  button('Grant access')?.click();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('should hide the access notice within 1 s and on the next popup open if the request resolves true', async () => {
+  let granted = false;
+  withAccess(
+    vi.fn(async () => granted),
+    vi.fn(async () => {
+      granted = true;
+      return true;
+    }),
+  );
+  await open();
+  await click('Grant access');
+
+  await vi.waitFor(
+    () => {
+      expect(noticeShown()).toBe(false);
+      expect(button('Grant access')).toBeUndefined();
+    },
+    { timeout: 1000 },
+  );
+
+  await open();
+  await loaded();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(noticeShown()).toBe(false);
+  expect(button('Grant access')).toBeUndefined();
+});
+
+it('should keep the notice, enable Grant access and change no storage key if the request resolves false', async () => {
+  const answer = deferred<boolean>();
+  withAccess(
+    vi.fn(async () => false),
+    vi.fn(() => answer.promise),
+  );
+  store = { 'setting:debug': true };
+  await open();
+  await loaded();
+  await click('Grant access');
+  await vi.waitFor(() => expect(button('Grant access')?.disabled).toBe(true));
+
+  answer.resolve(false);
+
+  await vi.waitFor(() => expect(button('Grant access')?.disabled).toBe(false));
+  expect(noticeShown()).toBe(true);
+  expect(shownText()).not.toContain(REQUEST_ERROR);
+  expect(store).toEqual({ 'setting:debug': true });
+});
+
+it('should enable Grant access and show the request error under it if the request rejects', async () => {
+  const answer = deferred<boolean>();
+  withAccess(
+    vi.fn(async () => false),
+    vi.fn(() => answer.promise),
+  );
+  await open();
+  await click('Grant access');
+  await vi.waitFor(() => expect(button('Grant access')?.disabled).toBe(true));
+
+  answer.reject(new Error('request failed'));
+
+  await vi.waitFor(() => expect(shownText()).toContain(REQUEST_ERROR));
+  expect(button('Grant access')?.disabled).toBe(false);
+  expect(noticeShown()).toBe(true);
+  expect(precedes(button('Grant access'), at(REQUEST_ERROR))).toBe(true);
+});
+
+it('should remove the notice, Grant access and the request error within 1 s if a retry after an error resolves true', async () => {
+  const request = vi.fn<Request>().mockRejectedValueOnce(new Error('request failed')).mockResolvedValueOnce(true);
+  withAccess(
+    vi.fn(async () => false),
+    request,
+  );
+  await open();
+  await click('Grant access');
+  await vi.waitFor(() => expect(shownText()).toContain(REQUEST_ERROR));
+
+  await click('Grant access');
+
+  await vi.waitFor(
+    () => {
+      expect(noticeShown()).toBe(false);
+      expect(button('Grant access')).toBeUndefined();
+      expect(shownText()).not.toContain(REQUEST_ERROR);
+    },
+    { timeout: 1000 },
+  );
+});
+
+it('should show the access notice through the browser global the same way as through chrome if access is missing', async () => {
+  vi.stubGlobal('chrome', undefined);
+  withAccess(
+    vi.fn(async () => false),
+    vi.fn(async () => true),
+    'browser',
+  );
+  await open();
+
+  await vi.waitFor(() => expect(noticeShown()).toBe(true));
+  expect(button('Grant access')?.disabled).toBe(false);
+});

@@ -28,6 +28,9 @@
       .toggle {
         text-align: center;
       }
+      #access p {
+        margin: 0 0 6px;
+      }
       #message {
         min-height: 1.2em;
         margin: 6px 0 0;
@@ -35,6 +38,11 @@
     </style>
   </head>
   <body>
+    <div id="access" hidden>
+      <p>PureFeed needs access to Reddit, Wykop and X.</p>
+      <button type="button" id="grant">Grant access</button>
+      <p id="access-message" role="status"></p>
+    </div>
     <table>
       <thead>
         <tr><th>Platform</th><th class="count">Seen posts</th><th class="toggle">Hide seen</th></tr>
