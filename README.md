@@ -44,6 +44,9 @@ Firefox removes a temporary add-on when it restarts.
 - A post counts as seen after it stays visible for 1 s: at least 50% of the post, or a part that fills at least 50% of the viewport height.
 - After a page reload, every post seen on an earlier page load gets `display: none` (`.purefeed-seen` in `src/content/content.css`). Posts seen on the current page load stay visible until the next reload.
 - Toolbar popup -> "Debug mode" checkbox: seen posts get a red outline instead of `display: none`. Open tabs switch at once (`storage.local` key `setting:debug`).
+- Toolbar popup -> "Hide seen posts on <platform>" checkbox per platform (on by default): off stops hiding and recording on that platform. Open tabs switch at once.
+- Toolbar popup -> seen count per platform (entries younger than 30 days) and "Clear history": deletes every seen post after an in-popup confirm; open tabs show their posts again at once.
+- Toolbar badge: number of posts hidden (or outlined in debug mode) on the current page load of the tab; empty at 0, `999+` above 999.
 
 | Platform | Post element                                                      | Stored ID                         |
 | -------- | ----------------------------------------------------------------- | --------------------------------- |
@@ -55,6 +58,7 @@ Firefox removes a temporary add-on when it restarts.
 
 - Data stays in the browser: `storage.local` keys `seen:<platform>:<id>` with the time the post was seen.
 - Entries older than 30 days are deleted when a supported page loads.
+- Settings: `storage.local` keys `setting:debug` and `setting:enabled:<platform>`.
 - No network requests, no telemetry.
 
 ## Limitations
