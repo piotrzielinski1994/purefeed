@@ -3,6 +3,10 @@
   "name": "PureFeed",
   "description": "Marks posts you have already seen on Reddit, Wykop and X.",
   "permissions": ["storage"],
+  "action": {
+    "default_title": "PureFeed",
+    "default_popup": "popup.html"
+  },
   "content_scripts": [
     {
       "js": ["content.js"],

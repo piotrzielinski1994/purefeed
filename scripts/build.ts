@@ -28,8 +28,11 @@ const ICON_BARS = [
 const ICON_BAR_LEFT = 0.2;
 const ICON_BAR_RIGHT = 0.8;
 
-const ENTRIES: Entry[] = [{ in: 'src/content/main.ts', out: 'content' }];
-const STATIC_FILES = ['src/content/content.css'];
+const ENTRIES: Entry[] = [
+  { in: 'src/content/main.ts', out: 'content' },
+  { in: 'src/popup/popup.ts', out: 'popup' },
+];
+const STATIC_FILES = ['src/content/content.css', 'src/popup/popup.html'];
 const TARGETS: Record<Target, TargetConfig> = {
   chrome: { esbuildTarget: 'chrome120' },
   firefox: { esbuildTarget: 'firefox128' },

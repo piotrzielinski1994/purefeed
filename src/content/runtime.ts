@@ -1,15 +1,26 @@
-import { storage } from '../compat/browser.ts';
+import { storage, storageChanged } from '../compat/browser.ts';
+import { DEBUG_KEY } from '../shared/settings.ts';
 import { seenKey, splitSeen } from './seen-store.ts';
 import { findPosts, type SiteName } from './sites.ts';
 import { createDwellTracker } from './visibility.ts';
 
 const MARK = 'purefeed-seen';
+const DEBUG = 'purefeed-debug';
 const SCAN_DELAY_MS = 200;
 
 export async function start(site: SiteName): Promise<void> {
   const local = storage();
-  const { seen: previous, expired } = splitSeen(await local.get(null), Date.now());
+  const items = await local.get(null);
+  const { seen: previous, expired } = splitSeen(items, Date.now());
   if (expired.length) await local.remove(expired);
+
+  const setDebug = (on: unknown): void => {
+    document.documentElement.classList.toggle(DEBUG, on === true);
+  };
+  setDebug(items[DEBUG_KEY]);
+  storageChanged().addListener((changes, area) => {
+    if (area === 'local' && DEBUG_KEY in changes) setDebug(changes[DEBUG_KEY].newValue);
+  });
 
   const recorded = new Set(previous);
   const observed = new WeakSet<Element>();

@@ -1,5 +1,9 @@
-/* biome-ignore-all lint/complexity/noImportantStyles: site styles must not hide the mark */
-.purefeed-seen {
+/* biome-ignore-all lint/complexity/noImportantStyles: site styles must not override the mark */
+html:not(.purefeed-debug) .purefeed-seen {
+  display: none !important;
+}
+
+html.purefeed-debug .purefeed-seen {
   outline: 3px solid red !important;
   outline-offset: -3px !important;
 }

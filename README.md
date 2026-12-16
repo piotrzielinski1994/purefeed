@@ -1,6 +1,6 @@
 # PureFeed
 
-Chrome and Firefox Manifest V3 extension that marks feed posts you already saw on Reddit (`www.reddit.com`), Wykop (`wykop.pl`) or X (`x.com`). It stores the ID (identifier) of each post you saw and puts a red outline on that post when it shows again after a page reload.
+Chrome and Firefox Manifest V3 extension that marks feed posts you already saw on Reddit (`www.reddit.com`), Wykop (`wykop.pl`) or X (`x.com`). It stores the ID (identifier) of each post you saw and hides that post when it shows again after a page reload.
 
 ## Prerequisites
 
@@ -42,8 +42,8 @@ Firefox removes a temporary add-on when it restarts.
 ## Usage
 
 - A post counts as seen after it stays visible for 1 s: at least 50% of the post, or a part that fills at least 50% of the viewport height.
-- After a page reload, every post seen on an earlier page load gets a red outline (`.purefeed-seen` in `src/content/content.css`). Posts seen on the current page load get no outline until the next reload.
-- No popup, no options page.
+- After a page reload, every post seen on an earlier page load gets `display: none` (`.purefeed-seen` in `src/content/content.css`). Posts seen on the current page load stay visible until the next reload.
+- Toolbar popup -> "Debug mode" checkbox: seen posts get a red outline instead of `display: none`. Open tabs switch at once (`storage.local` key `setting:debug`).
 
 | Platform | Post element                                                      | Stored ID                         |
 | -------- | ----------------------------------------------------------------- | --------------------------------- |

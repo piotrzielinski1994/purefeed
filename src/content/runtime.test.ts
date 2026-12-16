@@ -7,6 +7,7 @@ const VIEWPORT = 1000;
 
 let store: Record<string, unknown>;
 let onIntersect: (entries: unknown[]) => void;
+let onChanged: (changes: Record<string, { newValue?: unknown }>, area: string) => void;
 
 const show = (el: Element, ratio: number, height = 100) =>
   onIntersect([
@@ -29,6 +30,11 @@ beforeEach(() => {
           for (const k of keys) delete store[k];
         },
       },
+      onChanged: {
+        addListener: (cb: typeof onChanged) => {
+          onChanged = cb;
+        },
+      },
     },
   });
   vi.stubGlobal(
@@ -46,6 +52,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
+  document.documentElement.className = '';
 });
 
 it('records a post after 1 s at half visible or half the viewport, not after a shorter look', async () => {
@@ -84,4 +91,19 @@ it('deletes entries older than 30 days and does not outline their posts', async 
   expect(Object.keys(store)).toEqual(['seen:reddit:t3_fresh']);
   expect(post('t3_expired').classList.contains('purefeed-seen')).toBe(false);
   expect(post('t3_fresh').classList.contains('purefeed-seen')).toBe(true);
+});
+
+it('turns debug mode on from storage and switches it when the setting changes', async () => {
+  const debug = () => document.documentElement.classList.contains('purefeed-debug');
+  store = { 'setting:debug': true };
+  feed();
+  await start('reddit');
+  expect(debug()).toBe(true);
+
+  onChanged({ 'setting:debug': { newValue: false } }, 'local');
+  expect(debug()).toBe(false);
+  onChanged({ 'setting:debug': { newValue: true } }, 'sync');
+  expect(debug()).toBe(false);
+  onChanged({ 'setting:debug': { newValue: true } }, 'local');
+  expect(debug()).toBe(true);
 });
