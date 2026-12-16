@@ -1,3 +1,2 @@
 [tools]
 node = "26.13.1"
-ffmpeg = "9.0.2"

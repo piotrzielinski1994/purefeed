@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["src/**", "test/**", "scripts/**", ".storybook/**", "*.json", "*.ts", "*.md", "!!test/assets/generated"]
+    "includes": ["src/**", "scripts/**", "*.json", "*.ts", "*.md"]
   },
   "formatter": {
     "enabled": true,
@@ -28,8 +28,8 @@
           "level": "error",
           "options": {
             "deniedGlobals": {
-              "chrome": "Use ext from src/compat/browser.ts.",
-              "browser": "Use ext from src/compat/browser.ts."
+              "chrome": "Use storage from src/compat/browser.ts.",
+              "browser": "Use storage from src/compat/browser.ts."
             }
           }
         }

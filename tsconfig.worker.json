@@ -1,9 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "lib": ["es2023", "webworker"],
-    "types": []
-  },
-  "include": ["src/decoder/hash-worker.ts"],
-  "exclude": []
-}

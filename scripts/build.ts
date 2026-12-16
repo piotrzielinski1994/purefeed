@@ -1,18 +1,13 @@
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
-import { build as esbuild, type Format } from 'esbuild';
-import { HOST_PERMISSIONS, PLATFORM_MATCHES } from '../src/shared/hosts.ts';
+import { build as esbuild } from 'esbuild';
+import { PLATFORM_MATCHES } from '../src/shared/hosts.ts';
 import { encodePng } from './lib/png.ts';
 import { createZip } from './lib/zip.ts';
 
 type Target = 'chrome' | 'firefox';
 type Entry = { in: string; out: string };
-type TargetConfig = {
-  esbuildTarget: string;
-  background: { entry: Entry; format: Format };
-  entries: Entry[];
-  staticFiles: string[];
-};
+type TargetConfig = { esbuildTarget: string };
 type ManifestPart = { permissions?: string[]; content_scripts?: Array<Record<string, unknown>>; [key: string]: unknown };
 type Rgba = [number, number, number, number];
 
@@ -33,32 +28,11 @@ const ICON_BARS = [
 const ICON_BAR_LEFT = 0.2;
 const ICON_BAR_RIGHT = 0.8;
 
-const COMMON_ENTRIES: Entry[] = [
-  { in: 'src/content/main.ts', out: 'content' },
-  { in: 'src/ui/popup/popup.ts', out: 'popup' },
-  { in: 'src/ui/options/options.ts', out: 'options' },
-  { in: 'src/decoder/hash-worker.ts', out: 'hash-worker' },
-];
-const COMMON_STATIC_FILES = [
-  'src/content/content.css',
-  'src/ui/popup/popup.html',
-  'src/ui/popup/popup.css',
-  'src/ui/options/options.html',
-  'src/ui/options/options.css',
-];
+const ENTRIES: Entry[] = [{ in: 'src/content/main.ts', out: 'content' }];
+const STATIC_FILES = ['src/content/content.css'];
 const TARGETS: Record<Target, TargetConfig> = {
-  chrome: {
-    esbuildTarget: 'chrome120',
-    background: { entry: { in: 'src/background/main.chrome.ts', out: 'background' }, format: 'esm' },
-    entries: [{ in: 'src/decoder/offscreen-main.ts', out: 'offscreen' }],
-    staticFiles: ['src/decoder/offscreen.html'],
-  },
-  firefox: {
-    esbuildTarget: 'firefox128',
-    background: { entry: { in: 'src/background/main.firefox.ts', out: 'background' }, format: 'iife' },
-    entries: [],
-    staticFiles: [],
-  },
+  chrome: { esbuildTarget: 'chrome120' },
+  firefox: { esbuildTarget: 'firefox128' },
 };
 
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(join(ROOT, path), 'utf8'));
@@ -71,7 +45,7 @@ function manifestFor(target: Target, version: string): ManifestPart {
     version,
     ...part,
     permissions: [...(base.permissions ?? []), ...(part.permissions ?? [])],
-    host_permissions: HOST_PERMISSIONS,
+    host_permissions: PLATFORM_MATCHES,
     content_scripts: (base.content_scripts ?? []).map((script) => ({ matches: PLATFORM_MATCHES, ...script })),
   };
 }
@@ -116,15 +90,11 @@ async function buildTarget(target: Target, outDir: string, version: string): Pro
     bundle: true,
     outdir: dir,
     target: config.esbuildTarget,
-    define: { __TARGET__: JSON.stringify(target) },
     legalComments: 'none',
     logLevel: 'warning',
   } as const;
-  await Promise.all([
-    esbuild({ ...options, entryPoints: [config.background.entry], format: config.background.format }),
-    esbuild({ ...options, entryPoints: [...COMMON_ENTRIES, ...config.entries], format: 'iife' }),
-  ]);
-  [...COMMON_STATIC_FILES, ...config.staticFiles].forEach((file) => {
+  await esbuild({ ...options, entryPoints: ENTRIES, format: 'iife' });
+  STATIC_FILES.forEach((file) => {
     copyFileSync(join(ROOT, file), join(dir, basename(file)));
   });
   writeIcons(dir);
