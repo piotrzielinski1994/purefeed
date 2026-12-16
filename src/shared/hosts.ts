@@ -1,3 +1,5 @@
-export const PLATFORM_HOSTS = ['www.reddit.com', 'wykop.pl', 'x.com'] as const;
+export const PLATFORM_HOSTS = { 'www.reddit.com': 'reddit', 'wykop.pl': 'wykop', 'x.com': 'x' } as const;
 
-export const PLATFORM_MATCHES: readonly string[] = PLATFORM_HOSTS.map((host) => `https://${host}/*`);
+export type SiteName = (typeof PLATFORM_HOSTS)[keyof typeof PLATFORM_HOSTS];
+
+export const PLATFORM_MATCHES: readonly string[] = Object.keys(PLATFORM_HOSTS).map((host) => `https://${host}/*`);

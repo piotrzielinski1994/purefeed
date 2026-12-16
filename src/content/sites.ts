@@ -1,4 +1,6 @@
-export type SiteName = 'reddit' | 'wykop' | 'x';
+import { PLATFORM_HOSTS, type SiteName } from '../shared/hosts.ts';
+
+export type { SiteName };
 export type Post = { id: string; el: HTMLElement };
 
 type Site = { selector: string; idOf(el: HTMLElement): string | null; target(el: HTMLElement): HTMLElement };
@@ -36,9 +38,8 @@ const SITES: Record<SiteName, Site> = {
   },
 };
 
-const HOSTS: Record<string, SiteName> = { 'www.reddit.com': 'reddit', 'wykop.pl': 'wykop', 'x.com': 'x' };
-
-export const siteFor = (hostname: string): SiteName | null => HOSTS[hostname] ?? null;
+export const siteFor = (hostname: string): SiteName | null =>
+  Object.hasOwn(PLATFORM_HOSTS, hostname) ? PLATFORM_HOSTS[hostname as keyof typeof PLATFORM_HOSTS] : null;
 
 export function findPosts(site: SiteName, root: ParentNode): Post[] {
   const { selector, idOf, target } = SITES[site];
