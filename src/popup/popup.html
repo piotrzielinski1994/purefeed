@@ -48,23 +48,7 @@
       <thead>
         <tr><th>Platform</th><th class="count">Seen posts</th><th class="toggle">Hide seen</th></tr>
       </thead>
-      <tbody>
-        <tr>
-          <td>Reddit</td>
-          <td class="count" id="count-reddit">-</td>
-          <td class="toggle"><input type="checkbox" id="enabled-reddit" aria-label="Hide seen posts on Reddit" disabled /></td>
-        </tr>
-        <tr>
-          <td>Wykop</td>
-          <td class="count" id="count-wykop">-</td>
-          <td class="toggle"><input type="checkbox" id="enabled-wykop" aria-label="Hide seen posts on Wykop" disabled /></td>
-        </tr>
-        <tr>
-          <td>X</td>
-          <td class="count" id="count-x">-</td>
-          <td class="toggle"><input type="checkbox" id="enabled-x" aria-label="Hide seen posts on X" disabled /></td>
-        </tr>
-      </tbody>
+      <tbody id="platforms"></tbody>
     </table>
     <p><label><input type="checkbox" id="debug" disabled /> Debug mode: outline seen posts instead of hiding them</label></p>
     <div>

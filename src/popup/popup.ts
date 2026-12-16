@@ -1,5 +1,5 @@
 import { hasOrigins, requestOrigins, sendMessage, storage } from '../compat/browser.ts';
-import { PLATFORM_MATCHES, PLATFORMS } from '../shared/hosts.ts';
+import { PLATFORM_LABELS, PLATFORM_MATCHES, PLATFORMS } from '../shared/hosts.ts';
 import { clearHistory, isCleared } from '../shared/messages.ts';
 import { readSeen, windowKeys } from '../shared/seen-store.ts';
 import { DEBUG_KEY, enabledKey, isEnabled } from '../shared/settings.ts';
@@ -22,7 +22,21 @@ const message = byId('message');
 const access = byId('access');
 const grant = byId<HTMLButtonElement>('grant');
 const accessMessage = byId('access-message');
-const rows = PLATFORMS.map((site) => ({ site, box: byId<HTMLInputElement>(`enabled-${site}`), count: byId(`count-${site}`) }));
+const platforms = byId<HTMLTableSectionElement>('platforms');
+const rows = PLATFORMS.map((site) => {
+  const row = platforms.insertRow();
+  row.insertCell().textContent = PLATFORM_LABELS[site];
+  const count = row.insertCell();
+  count.className = 'count';
+  count.textContent = NO_COUNT;
+  const toggle = row.insertCell();
+  toggle.className = 'toggle';
+  const box = toggle.appendChild(document.createElement('input'));
+  box.type = 'checkbox';
+  box.setAttribute('aria-label', `Hide seen posts on ${PLATFORM_LABELS[site]}`);
+  box.disabled = true;
+  return { site, box, count };
+});
 const format = (n: number): string => n.toLocaleString('en-US');
 
 let total = 0;
