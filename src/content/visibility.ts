@@ -1,7 +1,7 @@
 export const DWELL_MS = 1000;
 const THRESHOLDS = Array.from({ length: 21 }, (_, i) => i / 20);
 
-export function isVisibleEnough(ratio: number, visibleHeight: number, viewportHeight: number): boolean {
+function isVisibleEnough(ratio: number, visibleHeight: number, viewportHeight: number): boolean {
   return ratio >= 0.5 || visibleHeight >= viewportHeight * 0.5;
 }
 
