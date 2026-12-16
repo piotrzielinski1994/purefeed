@@ -60,9 +60,9 @@ function fail(): void {
   message.textContent = READ_ERROR;
 }
 
-const load = (note?: string): Promise<void> =>
+const load = (note?: string, now = Date.now()): Promise<void> =>
   local
-    .get([...PLATFORMS.flatMap((site) => windowKeys(site, Date.now())), DEBUG_KEY, ...PLATFORMS.map(enabledKey)])
+    .get([...PLATFORMS.flatMap((site) => windowKeys(site, now)), DEBUG_KEY, ...PLATFORMS.map(enabledKey)])
     .then((items) => render(items, note), fail);
 
 debug.addEventListener('change', () => {
