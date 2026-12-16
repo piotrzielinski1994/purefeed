@@ -15,6 +15,16 @@ it('describes the platform toggles, seen counts, Clear history and the badge in 
   expect(section('Privacy')).toContain('setting:enabled:');
 });
 
+it('should name the day bucket key and the background deletion in Privacy and not the per-post key or the page-load deletion', () => {
+  const privacy = section('Privacy');
+
+  expect(privacy).toContain('seen:<platform>:<YYYY-MM-DD>');
+  expect(privacy).toMatch(/30 days/);
+  expect(privacy).toMatch(/background/i);
+  expect(privacy).not.toContain('seen:<platform>:<id>');
+  expect(privacy).not.toContain('when a supported page loads');
+});
+
 it('should send the user to the popup Grant access in Firefox step 3 and describe Grant access in Usage', () => {
   const step3 = section('Install in Firefox')
     .split('\n')

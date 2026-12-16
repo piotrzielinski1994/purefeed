@@ -57,8 +57,8 @@ Firefox removes a temporary add-on when it restarts.
 
 ## Privacy
 
-- Data stays in the browser: `storage.local` keys `seen:<platform>:<id>` with the time the post was seen.
-- Entries older than 30 days are deleted when a supported page loads.
+- Data stays in the browser: `storage.local` keys `seen:<platform>:<YYYY-MM-DD>` (UTC day), each mapping post ID to the time the post was seen.
+- Entries older than 30 days are not used; the background deletes them on browser start, on "Clear history", or on the first seen post of a platform on a later day.
 - Settings: `storage.local` keys `setting:debug` and `setting:enabled:<platform>`.
 - No network requests, no telemetry.
 
