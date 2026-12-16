@@ -28,6 +28,12 @@
       .toggle {
         text-align: center;
       }
+      fieldset {
+        margin: 8px 0 0;
+      }
+      .pattern input[aria-invalid="true"] {
+        outline: 2px solid red;
+      }
       #access p {
         margin: 0 0 6px;
       }
@@ -50,6 +56,9 @@
       </thead>
       <tbody id="platforms"></tbody>
     </table>
+    <div id="excludes">
+      <p>Excluded paths: regular expressions on path and query, e.g. <code>^/r/</code></p>
+    </div>
     <p><label><input type="checkbox" id="debug" disabled /> Debug mode: outline seen posts instead of hiding them</label></p>
     <div>
       <button type="button" id="clear" disabled>Clear history</button>

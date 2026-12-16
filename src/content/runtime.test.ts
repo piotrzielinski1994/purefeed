@@ -135,6 +135,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
   document.documentElement.className = '';
+  history.replaceState(null, '', '/');
 });
 
 it('records a post after 1 s at half visible or half the viewport, not after a shorter look', async () => {
@@ -324,7 +325,7 @@ it('reports the new count within 1 s if a post added by infinite scroll gets mar
   expect(badge()).toBe(1);
 });
 
-it('should read only the 31 day buckets of its platform and its 2 settings in one storage read if the page loads', async () => {
+it('should read only the 31 day buckets of its platform and its 3 settings in one storage read if the page loads', async () => {
   vi.setSystemTime(Date.UTC(2026, 11, 16, 12));
   store = {
     ...buckets('reddit', { t3_a: NOW - DAY }),
@@ -339,7 +340,12 @@ it('should read only the 31 day buckets of its platform and its 2 settings in on
   const keys = local.get.mock.calls[0]?.[0];
   expect(local.get).toHaveBeenCalledTimes(1);
   expect(Array.isArray(keys) ? [...keys].sort() : keys).toEqual(
-    [...windowDays(Date.UTC(2026, 10, 16)).map((day) => `seen:reddit:${day}`), 'setting:debug', 'setting:enabled:reddit'].sort(),
+    [
+      ...windowDays(Date.UTC(2026, 10, 16)).map((day) => `seen:reddit:${day}`),
+      'setting:debug',
+      'setting:enabled:reddit',
+      'setting:exclude:reddit',
+    ].sort(),
   );
 });
 
@@ -450,4 +456,71 @@ it('should mark the same posts as before the migration if the background migrate
 
   expect(marked()).toEqual(['t3_a', 't3_b', 't3_c']);
   expect(badge()).toBe(3);
+});
+
+it('should not mark, record or count posts if the path and query match an excluded pattern and skip an invalid pattern', async () => {
+  history.replaceState(null, '', '/r/typescript/?sort=new');
+  store = { 'setting:exclude:reddit': ['(', '^/r/(?!popular)'], ...buckets('reddit', { t3_old: NOW - DAY }) };
+  feed('t3_old', 't3_new');
+  await start('reddit');
+
+  show(post('t3_new'), 1);
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(marked()).toEqual([]);
+  expect(seenSent()).toEqual([]);
+  expect(badge()).toBe(0);
+});
+
+it('should mark and record posts if no excluded pattern matches the path and query', async () => {
+  history.replaceState(null, '', '/r/popular/');
+  store = { 'setting:exclude:reddit': ['^/r/(?!popular)', 'sort=new'], ...buckets('reddit', { t3_old: NOW - DAY }) };
+  feed('t3_old', 't3_new');
+  await start('reddit');
+
+  show(post('t3_new'), 1);
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(marked()).toEqual(['t3_old']);
+  expect(seenSent()).toEqual([seenPost('reddit', 't3_new', NOW + 1000)]);
+});
+
+it('should unmark posts and stop recording within 1 s after in-app navigation to an excluded path, and mark again after navigation back', async () => {
+  store = { 'setting:exclude:reddit': ['^/r/'], ...buckets('reddit', { t3_old: NOW - DAY }) };
+  feed('t3_old');
+  await start('reddit');
+  expect(marked()).toEqual(['t3_old']);
+
+  history.pushState(null, '', '/r/typescript/');
+  append('t3_new');
+  await vi.advanceTimersByTimeAsync(200);
+  expect(marked()).toEqual([]);
+  expect(badge()).toBe(0);
+
+  show(post('t3_new'), 1);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(seenSent()).toEqual([]);
+
+  history.pushState(null, '', '/');
+  append('t3_other');
+  await vi.advanceTimersByTimeAsync(200);
+  expect(marked()).toEqual(['t3_old']);
+  expect(badge()).toBe(1);
+});
+
+it('should unmark posts within 1 s if an excluded pattern matching the open page is saved', async () => {
+  history.replaceState(null, '', '/r/typescript/');
+  store = buckets('reddit', { t3_old: NOW - DAY });
+  feed('t3_old');
+  await start('reddit');
+  expect(marked()).toEqual(['t3_old']);
+
+  onChanged({ 'setting:exclude:wykop': { newValue: ['^/'] } }, 'local');
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(marked()).toEqual(['t3_old']);
+
+  onChanged({ 'setting:exclude:reddit': { newValue: ['^/r/'] } }, 'local');
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(marked()).toEqual([]);
+  expect(badge()).toBe(0);
 });

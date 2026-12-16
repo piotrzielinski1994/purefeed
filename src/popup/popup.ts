@@ -2,7 +2,7 @@ import { hasOrigins, requestOrigins, sendMessage, storage } from '../compat/brow
 import { PLATFORM_LABELS, PLATFORM_MATCHES, PLATFORMS } from '../shared/hosts.ts';
 import { clearHistory, isCleared } from '../shared/messages.ts';
 import { readSeen, windowKeys } from '../shared/seen-store.ts';
-import { DEBUG_KEY, enabledKey, isEnabled } from '../shared/settings.ts';
+import { compilePattern, DEBUG_KEY, enabledKey, excludeKey, excludePatterns, isEnabled } from '../shared/settings.ts';
 
 const EMPTY = 'No seen posts yet.';
 const CLEARED = 'History cleared.';
@@ -10,6 +10,7 @@ const READ_ERROR = 'Could not read history.';
 const CLEAR_ERROR = 'Could not clear history.';
 const NO_COUNT = '-';
 const REQUEST_ERROR = 'Could not request access.';
+const INVALID = 'Invalid regular expression';
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -37,9 +38,55 @@ const rows = PLATFORMS.map((site) => {
   box.disabled = true;
   return { site, box, count };
 });
+const excludes = byId('excludes');
+const lists = PLATFORMS.map((site) => {
+  const label = PLATFORM_LABELS[site];
+  const set = excludes.appendChild(document.createElement('fieldset'));
+  set.appendChild(document.createElement('legend')).textContent = label;
+  const list = set.appendChild(document.createElement('div'));
+  const add = set.appendChild(document.createElement('button'));
+  add.type = 'button';
+  add.textContent = 'Add path';
+  add.setAttribute('aria-label', `Add excluded path on ${label}`);
+  add.disabled = true;
+  const save = (): void => {
+    const values = [...list.querySelectorAll('input')].map((input) => input.value);
+    void local.set({ [excludeKey(site)]: excludePatterns(values) });
+  };
+  const addPattern = (value: string): HTMLInputElement => {
+    const row = list.appendChild(document.createElement('div'));
+    row.className = 'pattern';
+    const input = row.appendChild(document.createElement('input'));
+    input.type = 'text';
+    input.value = value;
+    input.setAttribute('aria-label', `Excluded path on ${label}`);
+    const check = (): void => {
+      const invalid = compilePattern(input.value) === null;
+      input.setAttribute('aria-invalid', String(invalid));
+      input.title = invalid ? INVALID : '';
+    };
+    check();
+    input.addEventListener('input', () => {
+      check();
+      save();
+    });
+    const remove = row.appendChild(document.createElement('button'));
+    remove.type = 'button';
+    remove.textContent = 'Remove';
+    remove.setAttribute('aria-label', `Remove excluded path on ${label}`);
+    remove.addEventListener('click', () => {
+      row.remove();
+      save();
+    });
+    return input;
+  };
+  add.addEventListener('click', () => addPattern('').focus());
+  return { site, add, addPattern };
+});
 const format = (n: number): string => n.toLocaleString('en-US');
 
 let total = 0;
+let patternsShown = false;
 
 const showClear = (): void => {
   confirmRow.hidden = true;
@@ -57,6 +104,11 @@ function render(items: Record<string, unknown>, note?: string): void {
       return n;
     })
     .reduce((sum, n) => sum + n, 0);
+  lists.forEach(({ site, add, addPattern }) => {
+    if (!patternsShown) excludePatterns(items[excludeKey(site)]).forEach(addPattern);
+    add.disabled = false;
+  });
+  patternsShown = true;
   debug.checked = items[DEBUG_KEY] === true;
   debug.disabled = false;
   clear.disabled = total === 0;
@@ -68,6 +120,9 @@ function fail(): void {
     count.textContent = NO_COUNT;
     box.disabled = true;
   });
+  lists.forEach(({ add }) => {
+    add.disabled = true;
+  });
   debug.disabled = true;
   showClear();
   clear.disabled = true;
@@ -76,7 +131,7 @@ function fail(): void {
 
 const load = (note?: string, now = Date.now()): Promise<void> =>
   local
-    .get([...PLATFORMS.flatMap((site) => windowKeys(site, now)), DEBUG_KEY, ...PLATFORMS.map(enabledKey)])
+    .get([...PLATFORMS.flatMap((site) => windowKeys(site, now)), DEBUG_KEY, ...PLATFORMS.map(enabledKey), ...PLATFORMS.map(excludeKey)])
     .then((items) => render(items, note), fail);
 
 debug.addEventListener('change', () => {

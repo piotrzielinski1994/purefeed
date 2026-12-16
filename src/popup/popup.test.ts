@@ -41,6 +41,13 @@ const nameOf = (el: Element): string => {
   const forLabel = el.id ? document.querySelector(`label[for="${el.id}"]`) : null;
   return text(forLabel ?? el.closest('label') ?? el);
 };
+const patterns = (label: string) =>
+  [...document.querySelectorAll<HTMLInputElement>('input[type="text"]')].filter((input) => nameOf(input) === `Excluded path on ${label}`);
+const type = (input: HTMLInputElement | undefined, value: string) => {
+  if (!input) throw new Error('no input');
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+};
 const shown = (el: Element) => !el.closest('[hidden]');
 const checkboxes = () => [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
 const platformBoxes = () => checkboxes().filter((b) => nameOf(b).startsWith('Hide seen posts on '));
@@ -595,7 +602,7 @@ it('should show the access notice through the browser global the same way as thr
   expect(button('Grant access')?.disabled).toBe(false);
 });
 
-it('should read only the 31 day buckets of each platform and the 4 settings in one storage read if the popup opens', async () => {
+it('should read only the 31 day buckets of each platform and the 7 settings in one storage read if the popup opens', async () => {
   vi.useFakeTimers({ now: Date.UTC(2026, 11, 16, 12), toFake: ['Date'] });
   store = { ...buckets('reddit', { t3_a: Date.now() - DAY }), 'seen:wykop:link-1': Date.now() - DAY };
   await open();
@@ -608,6 +615,9 @@ it('should read only the 31 day buckets of each platform and the 4 settings in o
     'setting:enabled:reddit',
     'setting:enabled:wykop',
     'setting:enabled:x',
+    'setting:exclude:reddit',
+    'setting:exclude:wykop',
+    'setting:exclude:x',
   ];
   const keys = local.get.mock.calls[0]?.[0];
   expect(local.get).toHaveBeenCalledTimes(1);
@@ -698,4 +708,44 @@ it('should show the same counts as before the migration if the background migrat
   await loaded();
 
   expect(counts()).toEqual(['3', '2', '0']);
+});
+
+it('should show the stored excluded paths per platform in one input each', async () => {
+  store = { 'setting:exclude:reddit': ['^/r/', 'sort=new'], 'setting:exclude:x': ['^/hashtag/'] };
+  await open();
+  await loaded();
+
+  expect(patterns('Reddit').map((input) => input.value)).toEqual(['^/r/', 'sort=new']);
+  expect(patterns('Wykop')).toEqual([]);
+  expect(patterns('X').map((input) => input.value)).toEqual(['^/hashtag/']);
+});
+
+it('should save the non-empty excluded paths of a platform at once if one is added, typed or removed', async () => {
+  store = { 'setting:exclude:wykop': ['^/tag/'] };
+  await open();
+  await loaded();
+
+  await click('Add excluded path on Wykop');
+  expect(patterns('Wykop').map((input) => input.value)).toEqual(['^/tag/', '']);
+  expect(store['setting:exclude:wykop']).toEqual(['^/tag/']);
+
+  type(patterns('Wykop')[1], '^/mikroblog/');
+  await vi.waitFor(() => expect(store['setting:exclude:wykop']).toEqual(['^/tag/', '^/mikroblog/']));
+
+  button('Remove excluded path on Wykop')?.click();
+  await vi.waitFor(() => expect(store['setting:exclude:wykop']).toEqual(['^/mikroblog/']));
+  expect(Object.keys(store).filter((key) => key.startsWith('setting:exclude:'))).toEqual(['setting:exclude:wykop']);
+});
+
+it('should flag an invalid excluded path and flag it no more once it is valid', async () => {
+  await open();
+  await loaded();
+
+  await click('Add excluded path on X');
+  type(patterns('X')[0], '(');
+  expect(patterns('X')[0].getAttribute('aria-invalid')).toBe('true');
+  expect(patterns('X')[0].title).toBe('Invalid regular expression');
+
+  type(patterns('X')[0], '(a)');
+  expect(patterns('X')[0].getAttribute('aria-invalid')).toBe('false');
 });

@@ -1,7 +1,7 @@
 import { sendMessage, storage, storageChanged } from '../compat/browser.ts';
 import { markedCount, seenPost } from '../shared/messages.ts';
 import { isBucketKey, readSeen, seenPrefix, windowKeys } from '../shared/seen-store.ts';
-import { DEBUG_KEY, enabledKey, isEnabled } from '../shared/settings.ts';
+import { DEBUG_KEY, enabledKey, excludeKey, excludeMatcher, isEnabled } from '../shared/settings.ts';
 import { findPosts, type SiteName } from './sites.ts';
 import { createDwellTracker } from './visibility.ts';
 
@@ -12,7 +12,7 @@ const SCAN_DELAY_MS = 200;
 export async function start(site: SiteName): Promise<void> {
   const local = storage();
   const now = Date.now();
-  const items = await local.get([...windowKeys(site, now), DEBUG_KEY, enabledKey(site)]);
+  const items = await local.get([...windowKeys(site, now), DEBUG_KEY, enabledKey(site), excludeKey(site)]);
   const previous = new Set(readSeen(items, site, now).keys());
   let buckets: Record<string, unknown> = items;
 
@@ -23,6 +23,8 @@ export async function start(site: SiteName): Promise<void> {
 
   const ownSeen = seenPrefix(site);
   let isOn = isEnabled(items[enabledKey(site)]);
+  let isExcluded = excludeMatcher(items[excludeKey(site)]);
+  const isActive = (): boolean => isOn && !isExcluded(location.pathname + location.search);
   let reported: number | null = null;
   const recorded = new Set(previous);
   const marked = new Set<string>();
@@ -31,14 +33,16 @@ export async function start(site: SiteName): Promise<void> {
 
   const tracker = createDwellTracker((el) => {
     const id = ids.get(el);
-    if (!id || !isOn || recorded.has(id)) return;
+    if (!id || !isActive() || recorded.has(id)) return;
     recorded.add(id);
     void sendMessage(seenPost(site, id, Date.now())).catch(() => undefined);
   });
 
   const scan = (): void => {
+    const active = isActive();
+    if (!active) marked.clear();
     findPosts(site, document).forEach(({ id, el }) => {
-      const isMarked = isOn && previous.has(id);
+      const isMarked = active && previous.has(id);
       ids.set(el, id);
       el.classList.toggle(MARK, isMarked);
       if (isMarked) marked.add(id);
@@ -55,10 +59,9 @@ export async function start(site: SiteName): Promise<void> {
     if (area !== 'local') return;
     if (DEBUG_KEY in changes) setDebug(changes[DEBUG_KEY].newValue);
     const toggled = changes[enabledKey(site)];
-    if (toggled) {
-      isOn = isEnabled(toggled.newValue);
-      if (!isOn) marked.clear();
-    }
+    if (toggled) isOn = isEnabled(toggled.newValue);
+    const excludes = changes[excludeKey(site)];
+    if (excludes) isExcluded = excludeMatcher(excludes.newValue);
     const changed = Object.keys(changes).filter((key) => key.startsWith(ownSeen) && isBucketKey(key));
     const before = readSeen(buckets, site, now);
     buckets = { ...buckets, ...Object.fromEntries(changed.map((key) => [key, changes[key].newValue])) };
@@ -69,7 +72,7 @@ export async function start(site: SiteName): Promise<void> {
       recorded.delete(id);
       marked.delete(id);
     });
-    if (toggled || removed.length) scan();
+    if (toggled || excludes || removed.length) scan();
   });
 
   let queued = false;
