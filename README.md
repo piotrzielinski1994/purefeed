@@ -59,7 +59,7 @@ Firefox removes a temporary add-on when it restarts.
 
 ## Limitations
 
-- X selectors are confirmed only on a logged-out profile page (`x.com/NASA`, 2026-12-16); the logged-in home feed is not confirmed.
+- X selectors are confirmed on a logged-out profile page (`x.com/NASA`) and the logged-in home feed (`x.com/home`), both on 2026-12-16; reposts and replies are not confirmed.
 - Comments and replies are not tracked.
 - In-app navigation without a reload does not mark posts; reload the page.
 - `old.reddit.com` and `twitter.com` are not supported.

@@ -33,7 +33,10 @@ const SITES: Record<SiteName, Site> = {
   },
   x: {
     selector: 'article',
-    idOf: (el) => firstMatch(el, 'a[href*="/status/"]:has(time)', X_STATUS) ?? firstMatch(el, 'a[href*="/status/"]', X_STATUS),
+    idOf: (el) =>
+      firstMatch(el, 'a[id$="-time"]', X_STATUS) ??
+      firstMatch(el, 'a[href*="/status/"]:has(time)', X_STATUS) ??
+      firstMatch(el, 'a[href*="/status/"]', X_STATUS),
     target: (el) => el,
   },
 };

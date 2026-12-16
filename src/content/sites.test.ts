@@ -46,4 +46,12 @@ describe('findPosts', () => {
       <article><a href="/NASA">no status</a></article>`;
     expect(ids('x', html).map(([id]) => id)).toEqual(['111', '222']);
   });
+
+  it('x logged-in home: status id from the -time link, quoted tweet and ads are not posts', () => {
+    const html = `
+      <article role="none"><a href="/other/status/999">context</a><a id="_r_8_-time" href="/me/status/111">1h</a>
+        <div data-slot="embedded-tweet-frame"><a href="/quoted/status/222"></a><article>quoted</article></div></article>
+      <article role="none"><a href="/alibaba_cloud">Ad</a></article>`;
+    expect(ids('x', html).map(([id]) => id)).toEqual(['111']);
+  });
 });
