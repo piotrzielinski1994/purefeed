@@ -31,6 +31,7 @@ const ICON_BAR_RIGHT = 0.8;
 const ENTRIES: Entry[] = [
   { in: 'src/content/main.ts', out: 'content' },
   { in: 'src/popup/popup.ts', out: 'popup' },
+  { in: 'src/background/main.ts', out: 'background' },
 ];
 const STATIC_FILES = ['src/content/content.css', 'src/popup/popup.html'];
 const TARGETS: Record<Target, TargetConfig> = {
