@@ -1,6 +1,6 @@
 import { sendMessage, storage, storageChanged } from '../compat/browser.ts';
-import { markedCount } from '../shared/messages.ts';
-import { seenKey, seenPrefix, splitSeen } from '../shared/seen-store.ts';
+import { markedCount, seenPost } from '../shared/messages.ts';
+import { isBucketKey, readSeen, seenPrefix, windowKeys } from '../shared/seen-store.ts';
 import { DEBUG_KEY, enabledKey, isEnabled } from '../shared/settings.ts';
 import { findPosts, type SiteName } from './sites.ts';
 import { createDwellTracker } from './visibility.ts';
@@ -11,9 +11,10 @@ const SCAN_DELAY_MS = 200;
 
 export async function start(site: SiteName): Promise<void> {
   const local = storage();
-  const items = await local.get(null);
-  const { seen: previous, expired } = splitSeen(items, Date.now());
-  if (expired.length) await local.remove(expired);
+  const now = Date.now();
+  const items = await local.get([...windowKeys(site, now), DEBUG_KEY, enabledKey(site)]);
+  const previous = new Set(readSeen(items, site, now).keys());
+  let buckets: Record<string, unknown> = items;
 
   const setDebug = (on: unknown): void => {
     document.documentElement.classList.toggle(DEBUG, on === true);
@@ -30,20 +31,17 @@ export async function start(site: SiteName): Promise<void> {
 
   const tracker = createDwellTracker((el) => {
     const id = ids.get(el);
-    if (!id || !isOn) return;
-    const key = seenKey(site, id);
-    if (recorded.has(key)) return;
-    recorded.add(key);
-    void local.set({ [key]: Date.now() });
+    if (!id || !isOn || recorded.has(id)) return;
+    recorded.add(id);
+    void sendMessage(seenPost(site, id, Date.now())).catch(() => undefined);
   });
 
   const scan = (): void => {
     findPosts(site, document).forEach(({ id, el }) => {
-      const key = seenKey(site, id);
-      const isMarked = isOn && previous.has(key);
+      const isMarked = isOn && previous.has(id);
       ids.set(el, id);
       el.classList.toggle(MARK, isMarked);
-      if (isMarked) marked.add(key);
+      if (isMarked) marked.add(id);
       if (observed.has(el)) return;
       observed.add(el);
       tracker.observe(el);
@@ -61,11 +59,15 @@ export async function start(site: SiteName): Promise<void> {
       isOn = isEnabled(toggled.newValue);
       if (!isOn) marked.clear();
     }
-    const removed = Object.keys(changes).filter((key) => key.startsWith(ownSeen) && changes[key].newValue === undefined);
-    removed.forEach((key) => {
-      previous.delete(key);
-      recorded.delete(key);
-      marked.delete(key);
+    const changed = Object.keys(changes).filter((key) => key.startsWith(ownSeen) && isBucketKey(key));
+    const before = readSeen(buckets, site, now);
+    buckets = { ...buckets, ...Object.fromEntries(changed.map((key) => [key, changes[key].newValue])) };
+    const after = readSeen(buckets, site, now);
+    const removed = [...before.keys()].filter((id) => !after.has(id));
+    removed.forEach((id) => {
+      previous.delete(id);
+      recorded.delete(id);
+      marked.delete(id);
     });
     if (toggled || removed.length) scan();
   });

@@ -29,6 +29,12 @@ beforeEach(() => {
           listeners.push(cb);
         },
       },
+      onInstalled: { addListener: () => undefined },
+      onStartup: { addListener: () => undefined },
+    },
+    storage: {
+      local: { get: async () => ({}), set: async () => undefined, remove: async () => undefined },
+      onChanged: { addListener: () => undefined },
     },
     action: {
       setBadgeText: async ({ tabId, text }: { tabId?: number; text: string }) => {

@@ -1,6 +1,7 @@
-import { hasOrigins, requestOrigins, storage } from '../compat/browser.ts';
+import { hasOrigins, requestOrigins, sendMessage, storage } from '../compat/browser.ts';
 import { PLATFORM_MATCHES, PLATFORMS } from '../shared/hosts.ts';
-import { isSeenKey, seenPrefix, splitSeen } from '../shared/seen-store.ts';
+import { clearHistory, isCleared } from '../shared/messages.ts';
+import { readSeen, windowKeys } from '../shared/seen-store.ts';
 import { DEBUG_KEY, enabledKey, isEnabled } from '../shared/settings.ts';
 
 const EMPTY = 'No seen posts yet.';
@@ -32,10 +33,10 @@ const showClear = (): void => {
 };
 
 function render(items: Record<string, unknown>, note?: string): void {
-  const { seen } = splitSeen(items, Date.now());
+  const now = Date.now();
   total = rows
     .map(({ site, box, count }) => {
-      const n = [...seen].filter((key) => key.startsWith(seenPrefix(site))).length;
+      const n = readSeen(items, site, now).size;
       count.textContent = format(n);
       box.checked = isEnabled(items[enabledKey(site)]);
       box.disabled = false;
@@ -59,7 +60,10 @@ function fail(): void {
   message.textContent = READ_ERROR;
 }
 
-const load = (note?: string): Promise<void> => local.get(null).then((items) => render(items, note), fail);
+const load = (note?: string): Promise<void> =>
+  local
+    .get([...PLATFORMS.flatMap((site) => windowKeys(site, Date.now())), DEBUG_KEY, ...PLATFORMS.map(enabledKey)])
+    .then((items) => render(items, note), fail);
 
 debug.addEventListener('change', () => {
   void local.set({ [DEBUG_KEY]: debug.checked });
@@ -82,16 +86,10 @@ byId('cancel').addEventListener('click', showClear);
 byId('delete').addEventListener('click', () => {
   showClear();
   clear.disabled = true;
-  void local
-    .get(null)
-    .then(async (items) => {
-      await local.remove(Object.keys(items).filter(isSeenKey));
-      return Object.fromEntries(Object.entries(items).filter(([key]) => !isSeenKey(key)));
-    })
-    .then(
-      (kept) => render(kept, CLEARED),
-      () => load(CLEAR_ERROR),
-    );
+  void sendMessage(clearHistory()).then(
+    (response) => load(isCleared(response) ? CLEARED : CLEAR_ERROR),
+    () => load(CLEAR_ERROR),
+  );
 });
 
 grant.addEventListener('click', () => {

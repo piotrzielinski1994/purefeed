@@ -1,20 +1,58 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, type Mock, vi } from 'vitest';
+import { isMarkedCount, seenPost } from '../shared/messages.ts';
 import { start } from './runtime.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 16);
 const VIEWPORT = 1000;
 
+type Keys = null | undefined | string | string[] | Record<string, unknown>;
+type Changes = Record<string, { newValue?: unknown; oldValue?: unknown }>;
+
 const RealMutationObserver = globalThis.MutationObserver;
 let observers: MutationObserver[];
 let store: Record<string, unknown>;
+let local: {
+  get: Mock<(keys?: Keys) => Promise<Record<string, unknown>>>;
+  set: Mock<(items: Record<string, unknown>) => Promise<void>>;
+  remove: Mock<(keys: string | string[]) => Promise<void>>;
+};
 let onIntersect: (entries: unknown[]) => void;
-let listeners: Array<(changes: Record<string, { newValue?: unknown; oldValue?: unknown }>, area: string) => void>;
-let sent: ReturnType<typeof vi.fn>;
-const onChanged = (changes: Record<string, { newValue?: unknown; oldValue?: unknown }>, area: string) => {
+let listeners: Array<(changes: Changes, area: string) => void>;
+let installed: Array<(details: unknown) => void>;
+let sent: Mock<(message: unknown) => Promise<unknown>>;
+
+const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+const pick = (keys: Keys): Record<string, unknown> => {
+  if (keys === null || keys === undefined) return copy(store);
+  if (typeof keys === 'string' || Array.isArray(keys))
+    return copy(
+      Object.fromEntries(
+        [keys]
+          .flat()
+          .filter((k) => k in store)
+          .map((k) => [k, store[k]]),
+      ),
+    );
+  return { ...keys, ...pick(Object.keys(keys)) };
+};
+const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
+const buckets = (site: string, entries: Record<string, number>) => {
+  const out: Record<string, Record<string, number>> = {};
+  for (const [id, at] of Object.entries(entries)) {
+    out[`seen:${site}:${dayOf(at)}`] ??= {};
+    out[`seen:${site}:${dayOf(at)}`][id] = at;
+  }
+  return out;
+};
+const windowDays = (from: number) => Array.from({ length: 31 }, (_, i) => dayOf(from + i * DAY));
+const isLegacy = (key: string) => /^seen:[^:]+:/.test(key) && !/^seen:[^:]+:\d{4}-\d{2}-\d{2}$/.test(key);
+const onChanged = (changes: Changes, area: string) => {
   for (const cb of listeners) cb(changes, area);
 };
-const badge = () => (sent.mock.calls.at(-1)?.[0] as { count?: number } | undefined)?.count;
+const messages = () => sent.mock.calls.map(([message]) => message);
+const badge = () => messages().filter(isMarkedCount).at(-1)?.count;
+const seenSent = () => messages().filter((message) => !isMarkedCount(message));
 const marked = () => [...document.querySelectorAll('.purefeed-seen')].map((el) => el.querySelector('shreddit-post')?.id);
 const append = (...ids: string[]) =>
   document.body.insertAdjacentHTML('beforeend', ids.map((id) => `<article><shreddit-post id="${id}"></shreddit-post></article>`).join(''));
@@ -27,11 +65,19 @@ const post = (id: string) => document.querySelector(`article:has(#${id})`) as HT
 const feed = (...ids: string[]) => {
   document.body.innerHTML = ids.map((id) => `<article><shreddit-post id="${id}"></shreddit-post></article>`).join('');
 };
+const sweepInBackground = async () => {
+  vi.resetModules();
+  installed = [];
+  await import('../background/main.ts');
+  for (const cb of installed) cb({ reason: 'update' });
+  await vi.waitFor(() => expect(Object.keys(store).filter(isLegacy)).toEqual([]));
+};
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   store = {};
   listeners = [];
+  installed = [];
   observers = [];
   vi.stubGlobal(
     'MutationObserver',
@@ -43,16 +89,28 @@ beforeEach(() => {
     },
   );
   sent = vi.fn(async () => undefined);
+  local = {
+    get: vi.fn(async (keys?: Keys) => pick(keys)),
+    set: vi.fn(async (items: Record<string, unknown>) => {
+      Object.assign(store, copy(items));
+    }),
+    remove: vi.fn(async (keys: string | string[]) => {
+      for (const k of [keys].flat()) delete store[k];
+    }),
+  };
   vi.stubGlobal('chrome', {
-    runtime: { sendMessage: sent },
-    storage: {
-      local: {
-        get: async () => ({ ...store }),
-        set: async (items: Record<string, unknown>) => Object.assign(store, items),
-        remove: async (keys: string[]) => {
-          for (const k of keys) delete store[k];
+    runtime: {
+      sendMessage: sent,
+      onMessage: { addListener: () => undefined },
+      onInstalled: {
+        addListener: (cb: (details: unknown) => void) => {
+          installed.push(cb);
         },
       },
+      onStartup: { addListener: () => undefined },
+    },
+    storage: {
+      local,
       onChanged: {
         addListener: (cb: (typeof listeners)[number]) => {
           listeners.push(cb);
@@ -90,11 +148,11 @@ it('records a post after 1 s at half visible or half the viewport, not after a s
   show(post('t3_glance'), 0);
   vi.advanceTimersByTime(100);
 
-  expect(store).toEqual({ 'seen:reddit:t3_half': NOW + 1000, 'seen:reddit:t3_tall': NOW + 1000 });
+  expect(seenSent()).toEqual([seenPost('reddit', 't3_half', NOW + 1000), seenPost('reddit', 't3_tall', NOW + 1000)]);
 });
 
 it('outlines only posts seen on an earlier page load, also posts added later', async () => {
-  store = { 'seen:reddit:t3_old': NOW - DAY, 'seen:reddit:t3_late': NOW - DAY };
+  store = buckets('reddit', { t3_old: NOW - DAY, t3_late: NOW - DAY });
   feed('t3_old', 't3_new');
   await start('reddit');
 
@@ -104,15 +162,16 @@ it('outlines only posts seen on an earlier page load, also posts added later', a
   await vi.advanceTimersByTimeAsync(200);
 
   expect([...document.querySelectorAll('.purefeed-seen')].map((el) => el.querySelector('shreddit-post')?.id)).toEqual(['t3_old', 't3_late']);
-  expect(store['seen:reddit:t3_new']).toBe(NOW + 1000);
+  expect(seenSent()).toEqual([seenPost('reddit', 't3_new', NOW + 1000)]);
 });
 
-it('deletes entries older than 30 days and does not outline their posts', async () => {
-  store = { 'seen:reddit:t3_expired': NOW - 30 * DAY, 'seen:reddit:t3_fresh': NOW - 29 * DAY };
+it('does not outline posts seen 30 days ago or more and changes no storage key', async () => {
+  store = buckets('reddit', { t3_expired: NOW - 30 * DAY, t3_fresh: NOW - 29 * DAY });
+  const before = copy(store);
   feed('t3_expired', 't3_fresh');
   await start('reddit');
 
-  expect(Object.keys(store)).toEqual(['seen:reddit:t3_fresh']);
+  expect(store).toEqual(before);
   expect(post('t3_expired').classList.contains('purefeed-seen')).toBe(false);
   expect(post('t3_fresh').classList.contains('purefeed-seen')).toBe(true);
 });
@@ -133,7 +192,7 @@ it('turns debug mode on from storage and switches it when the setting changes', 
 });
 
 it('does not mark, record or count posts if the platform is turned off at page load', async () => {
-  store = { 'setting:enabled:reddit': false, 'seen:reddit:t3_old': NOW - DAY };
+  store = { 'setting:enabled:reddit': false, ...buckets('reddit', { t3_old: NOW - DAY }) };
   feed('t3_old', 't3_new');
   await start('reddit');
 
@@ -141,12 +200,18 @@ it('does not mark, record or count posts if the platform is turned off at page l
   await vi.advanceTimersByTimeAsync(1000);
 
   expect(marked()).toEqual([]);
-  expect(store).not.toHaveProperty('seen:reddit:t3_new');
+  expect(seenSent()).toEqual([]);
   expect(badge()).toBe(0);
+
+  onChanged({ 'setting:enabled:reddit': { oldValue: false, newValue: true } }, 'local');
+  show(post('t3_new'), 0);
+  show(post('t3_new'), 1);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(seenSent()).toEqual([seenPost('reddit', 't3_new', NOW + 2000)]);
 });
 
 it('unmarks every post and clears the count within 1 s if the platform is turned off in an open tab', async () => {
-  store = { 'setting:debug': true, 'seen:reddit:t3_old': NOW - DAY };
+  store = { 'setting:debug': true, ...buckets('reddit', { t3_old: NOW - DAY }) };
   feed('t3_old');
   await start('reddit');
   expect(marked()).toEqual(['t3_old']);
@@ -167,11 +232,17 @@ it('does not record a post if the platform is turned off while its 1 s dwell tim
   onChanged({ 'setting:enabled:reddit': { newValue: false } }, 'local');
   await vi.advanceTimersByTimeAsync(200);
 
-  expect(store).not.toHaveProperty('seen:reddit:t3_new');
+  expect(seenSent()).toEqual([]);
+
+  onChanged({ 'setting:enabled:reddit': { newValue: true } }, 'local');
+  show(post('t3_new'), 0);
+  show(post('t3_new'), 1);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(seenSent()).toEqual([seenPost('reddit', 't3_new', NOW + 2100)]);
 });
 
 it('marks posts seen on an earlier page load and records again if the platform is turned on in an open tab', async () => {
-  store = { 'setting:enabled:reddit': false, 'seen:reddit:t3_old': NOW - DAY };
+  store = { 'setting:enabled:reddit': false, ...buckets('reddit', { t3_old: NOW - DAY }) };
   feed('t3_old', 't3_new');
   await start('reddit');
   expect(marked()).toEqual([]);
@@ -183,46 +254,47 @@ it('marks posts seen on an earlier page load and records again if the platform i
 
   show(post('t3_new'), 1);
   await vi.advanceTimersByTimeAsync(1000);
-  expect(store['seen:reddit:t3_new']).toBe(NOW + 2000);
+  expect(seenSent()).toEqual([seenPost('reddit', 't3_new', NOW + 2000)]);
   expect(marked()).toEqual(['t3_old']);
 });
 
 it('keeps marks, count and recording if another platform is turned off or the setting changes outside storage.local', async () => {
-  store = { 'seen:reddit:t3_a': NOW - DAY, 'seen:reddit:t3_b': NOW - DAY };
+  store = buckets('reddit', { t3_a: NOW - DAY, t3_b: NOW - DAY });
   feed('t3_a', 't3_b', 't3_c');
   await start('reddit');
 
   onChanged({ 'setting:enabled:x': { newValue: false } }, 'local');
   onChanged({ 'setting:enabled:reddit': { newValue: false } }, 'sync');
-  onChanged({ 'seen:x:9': { oldValue: NOW - DAY } }, 'local');
+  onChanged({ [`seen:wykop:${dayOf(NOW - DAY)}`]: { oldValue: { 'link-1': NOW - DAY } } }, 'local');
   await vi.advanceTimersByTimeAsync(1000);
   expect(marked()).toEqual(['t3_a', 't3_b']);
   expect(badge()).toBe(2);
 
   show(post('t3_c'), 1);
   await vi.advanceTimersByTimeAsync(1000);
-  expect(store['seen:reddit:t3_c']).toBe(NOW + 2000);
+  expect(seenSent()).toEqual([seenPost('reddit', 't3_c', NOW + 2000)]);
 });
 
 it('unmarks a post within 1 s and records it again if its seen record is removed from storage', async () => {
-  store = { 'seen:reddit:t3_old': NOW - DAY };
+  store = buckets('reddit', { t3_old: NOW - DAY });
+  const key = `seen:reddit:${dayOf(NOW - DAY)}`;
   feed('t3_old');
   await start('reddit');
   expect(badge()).toBe(1);
 
-  delete store['seen:reddit:t3_old'];
-  onChanged({ 'seen:reddit:t3_old': { oldValue: NOW - DAY } }, 'local');
+  delete store[key];
+  onChanged({ [key]: { oldValue: { t3_old: NOW - DAY } } }, 'local');
   await vi.advanceTimersByTimeAsync(1000);
   expect(marked()).toEqual([]);
   expect(badge()).toBe(0);
 
   show(post('t3_old'), 1);
   await vi.advanceTimersByTimeAsync(1000);
-  expect(store['seen:reddit:t3_old']).toBe(NOW + 2000);
+  expect(seenSent()).toEqual([seenPost('reddit', 't3_old', NOW + 2000)]);
 });
 
 it.each([false, true])('reports the number of marked posts if debug mode is %s', async (debug) => {
-  store = { 'setting:debug': debug, 'seen:reddit:t3_a': NOW - DAY, 'seen:reddit:t3_b': NOW - DAY };
+  store = { 'setting:debug': debug, ...buckets('reddit', { t3_a: NOW - DAY, t3_b: NOW - DAY }) };
   feed('t3_a', 't3_b', 't3_c');
   await start('reddit');
 
@@ -230,7 +302,7 @@ it.each([false, true])('reports the number of marked posts if debug mode is %s',
 });
 
 it('counts distinct marked post IDs of the page load, also posts removed from the DOM later', async () => {
-  store = { 'seen:reddit:t3_a': NOW - DAY, 'seen:reddit:t3_b': NOW - DAY };
+  store = buckets('reddit', { t3_a: NOW - DAY, t3_b: NOW - DAY });
   feed('t3_a');
   await start('reddit');
 
@@ -242,7 +314,7 @@ it('counts distinct marked post IDs of the page load, also posts removed from th
 });
 
 it('reports the new count within 1 s if a post added by infinite scroll gets marked', async () => {
-  store = { 'seen:reddit:t3_late': NOW - DAY };
+  store = buckets('reddit', { t3_late: NOW - DAY });
   feed('t3_new');
   await start('reddit');
 
@@ -250,4 +322,132 @@ it('reports the new count within 1 s if a post added by infinite scroll gets mar
   await vi.advanceTimersByTimeAsync(999);
 
   expect(badge()).toBe(1);
+});
+
+it('should read only the 31 day buckets of its platform and its 2 settings in one storage read if the page loads', async () => {
+  vi.setSystemTime(Date.UTC(2026, 11, 16, 12));
+  store = {
+    ...buckets('reddit', { t3_a: NOW - DAY }),
+    ...buckets('wykop', { 'link-1': NOW - DAY }),
+    ...buckets('x', { 9: NOW - DAY }),
+    'seen:reddit:t3_legacy': NOW - DAY,
+    'seen:x:8': NOW - DAY,
+  };
+  feed('t3_a');
+  await start('reddit');
+
+  const keys = local.get.mock.calls[0]?.[0];
+  expect(local.get).toHaveBeenCalledTimes(1);
+  expect(Array.isArray(keys) ? [...keys].sort() : keys).toEqual(
+    [...windowDays(Date.UTC(2026, 10, 16)).map((day) => `seen:reddit:${day}`), 'setting:debug', 'setting:enabled:reddit'].sort(),
+  );
+});
+
+it('should mark a post seen less than 30 days ago and not a post seen exactly 30 days ago if the page loads', async () => {
+  store = buckets('reddit', { t3_old: NOW - 30 * DAY, t3_fresh: NOW - 30 * DAY + 1 });
+  feed('t3_old', 't3_fresh');
+  await start('reddit');
+
+  expect(marked()).toEqual(['t3_fresh']);
+  expect(badge()).toBe(1);
+});
+
+it('should mark a post once if its ID is in 2 day buckets of the platform', async () => {
+  store = {
+    [`seen:reddit:${dayOf(NOW - 20 * DAY)}`]: { t3_a: NOW - 20 * DAY },
+    [`seen:reddit:${dayOf(NOW - DAY)}`]: { t3_a: NOW - DAY },
+  };
+  feed('t3_a', 't3_b');
+  await start('reddit');
+
+  expect(marked()).toEqual(['t3_a']);
+  expect(badge()).toBe(1);
+});
+
+it('should mark only valid entries and load without error if a day bucket is not an object or an entry time is not a number', async () => {
+  store = { 'seen:reddit:2026-12-16': 'x', 'seen:reddit:2026-12-15': { t3_a: 'bad', t3_b: NOW - DAY } };
+  feed('t3_a', 't3_b');
+  await start('reddit');
+
+  expect(marked()).toEqual(['t3_b']);
+  expect(badge()).toBe(1);
+});
+
+it('should send each recorded post to the background and write or remove no storage key if 2 posts are recorded', async () => {
+  store = { 'seen:reddit:t3_legacy': NOW - 40 * DAY, ...buckets('reddit', { t3_x: NOW - 30 * DAY }) };
+  feed('t3_a', 't3_b');
+  await start('reddit');
+
+  show(post('t3_a'), 1);
+  show(post('t3_b'), 1);
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(seenSent()).toEqual([seenPost('reddit', 't3_a', NOW + 1000), seenPost('reddit', 't3_b', NOW + 1000)]);
+  expect(local.set).not.toHaveBeenCalled();
+  expect(local.remove).not.toHaveBeenCalled();
+});
+
+it('should send no second seen message and raise no error if the seen message send rejects and the post shows again', async () => {
+  sent.mockImplementation(async (message: unknown) => {
+    if (!isMarkedCount(message)) throw new Error('Receiving end does not exist.');
+  });
+  feed('t3_a');
+  await start('reddit');
+
+  show(post('t3_a'), 1);
+  await vi.advanceTimersByTimeAsync(1000);
+  show(post('t3_a'), 0);
+  show(post('t3_a'), 1);
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(seenSent()).toEqual([seenPost('reddit', 't3_a', NOW + 1000)]);
+});
+
+it('should unmark every post and report 0 within 1 s if the day buckets of the platform are removed', async () => {
+  store = buckets('reddit', { t3_a: NOW - DAY, t3_b: NOW - 2 * DAY });
+  const removed = copy(store);
+  feed('t3_a', 't3_b');
+  await start('reddit');
+  expect(marked()).toEqual(['t3_a', 't3_b']);
+
+  store = {};
+  onChanged(Object.fromEntries(Object.entries(removed).map(([key, oldValue]) => [key, { oldValue }])), 'local');
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(marked()).toEqual([]);
+  expect(badge()).toBe(0);
+});
+
+it('should unmark only posts with no entry left within 1 s if one day bucket of the platform is removed', async () => {
+  const b1 = `seen:reddit:${dayOf(NOW - DAY)}`;
+  const b2 = `seen:reddit:${dayOf(NOW - 2 * DAY)}`;
+  store = { [b1]: { t3_a: NOW - DAY, t3_b: NOW - DAY }, [b2]: { t3_a: NOW - 2 * DAY } };
+  feed('t3_a', 't3_b');
+  await start('reddit');
+  expect(marked()).toEqual(['t3_a', 't3_b']);
+
+  const oldValue = store[b1];
+  delete store[b1];
+  onChanged({ [b1]: { oldValue } }, 'local');
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(marked()).toEqual(['t3_a']);
+  expect(badge()).toBe(1);
+});
+
+it('should mark the same posts as before the migration if the background migrated legacy seen records', async () => {
+  store = {
+    'seen:reddit:t3_a': NOW - DAY,
+    'seen:reddit:t3_b': NOW - 10 * DAY,
+    'seen:reddit:t3_c': NOW - 29 * DAY,
+    'seen:reddit:t3_old': NOW - 31 * DAY,
+    'seen:wykop:link-1': NOW - DAY,
+    'seen:wykop:entry-2': NOW - 2 * DAY,
+  };
+  await sweepInBackground();
+  feed('t3_a', 't3_b', 't3_c', 't3_old', 't3_new');
+  await start('reddit');
+
+  expect(marked()).toEqual(['t3_a', 't3_b', 't3_c']);
+  expect(badge()).toBe(3);
 });

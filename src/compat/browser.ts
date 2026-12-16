@@ -1,6 +1,8 @@
-type Local = Pick<typeof chrome.storage.local, 'get' | 'set' | 'remove'>;
+export type Local = Pick<typeof chrome.storage.local, 'get' | 'set' | 'remove'>;
 type Changed = Pick<typeof chrome.storage.onChanged, 'addListener'>;
 type Received = Pick<typeof chrome.runtime.onMessage, 'addListener'>;
+type Installed = Pick<typeof chrome.runtime.onInstalled, 'addListener'>;
+type Started = Pick<typeof chrome.runtime.onStartup, 'addListener'>;
 
 const host = globalThis as typeof globalThis & { browser?: typeof chrome; chrome?: typeof chrome };
 
@@ -13,6 +15,10 @@ export const storageChanged = (): Changed => api().storage.onChanged;
 export const sendMessage = (message: unknown): Promise<unknown> => api().runtime.sendMessage(message);
 
 export const messageReceived = (): Received => api().runtime.onMessage;
+
+export const extensionInstalled = (): Installed => api().runtime.onInstalled;
+
+export const browserStarted = (): Started => api().runtime.onStartup;
 
 export const hasOrigins = (origins: readonly string[]): Promise<boolean> =>
   new Promise((resolve) => resolve(api().permissions.contains({ origins: [...origins] })));

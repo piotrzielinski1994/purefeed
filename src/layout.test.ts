@@ -25,10 +25,11 @@ it('should import nothing from src/content in src/popup, src/background or src/s
   expect(offenders).toEqual([]);
 });
 
-it('should build the platform prefix only through seenPrefix in runtime and popup', () => {
-  const handBuilt = sources('.').filter((f) => /seenKey\([^,()]+,\s*(''|""|``)\s*\)/.test(readFileSync(f, 'utf8')));
+it('should build seen keys only in seen-store', () => {
+  const handBuilt = sources('.')
+    .filter((f) => !f.endsWith('.test.ts') && f !== join(SRC, 'shared', 'seen-store.ts'))
+    .filter((f) => /['"`]seen:/.test(readFileSync(f, 'utf8')));
 
   expect(handBuilt).toEqual([]);
   expect(readFileSync(join(SRC, 'content', 'runtime.ts'), 'utf8')).toContain('seenPrefix(');
-  expect(readFileSync(join(SRC, 'popup', 'popup.ts'), 'utf8')).toContain('seenPrefix(');
 });

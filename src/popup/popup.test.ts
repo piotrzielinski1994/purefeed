@@ -69,13 +69,74 @@ const controls = () => [...platformBoxes(), debugBox(), button('Clear history')]
 const open = async () => {
   document.body.innerHTML = BODY;
   vi.resetModules();
+  background = [];
+  installed = [];
+  await import('../background/main.ts');
   await import('./popup.ts');
 };
 const loaded = () => vi.waitFor(() => expect(count('Reddit') ?? '').toMatch(/^\d/));
-const seen = (site: string) => Object.keys(store).filter((k) => k.startsWith(`seen:${site}:`)).length;
+const seen = (site: string) =>
+  Object.entries(store)
+    .filter(([k]) => k.startsWith(`seen:${site}:`))
+    .reduce((n, [, bucket]) => n + Object.keys(bucket as object).length, 0);
+const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
+const buckets = (site: string, entries: Record<string, number>) => {
+  const out: Record<string, Record<string, number>> = {};
+  for (const [id, at] of Object.entries(entries)) {
+    out[`seen:${site}:${dayOf(at)}`] ??= {};
+    out[`seen:${site}:${dayOf(at)}`][id] = at;
+  }
+  return out;
+};
+const isLegacy = (key: string) => /^seen:[^:]+:/.test(key) && !/^seen:[^:]+:\d{4}-\d{2}-\d{2}$/.test(key);
+
+type Listener = (message: unknown, sender: object, sendResponse: (response?: unknown) => void) => unknown;
+
+let background: Listener[];
+let installed: Array<(details: unknown) => void>;
+let send: Mock<(message: unknown) => Promise<unknown>>;
+
+const deliver = (message: unknown) =>
+  new Promise<unknown>((resolve, reject) => {
+    let waits = false;
+    for (const listener of background) {
+      const result = listener(message, {}, resolve);
+      if (result === true) waits = true;
+      else if (result instanceof Promise) {
+        waits = true;
+        result.then(resolve, reject);
+      }
+    }
+    if (!waits) resolve(undefined);
+  });
+const runtime = () => ({
+  sendMessage: send,
+  onMessage: {
+    addListener: (cb: Listener) => {
+      background.push(cb);
+    },
+  },
+  onInstalled: {
+    addListener: (cb: (details: unknown) => void) => {
+      installed.push(cb);
+    },
+  },
+  onStartup: { addListener: () => undefined },
+});
+const sweepInBackground = async () => {
+  vi.resetModules();
+  background = [];
+  installed = [];
+  await import('../background/main.ts');
+  for (const cb of installed) cb({ reason: 'update' });
+  await vi.waitFor(() => expect(Object.keys(store).filter(isLegacy)).toEqual([]));
+};
 
 beforeEach(() => {
   store = {};
+  background = [];
+  installed = [];
+  send = vi.fn(deliver);
   local = {
     get: vi.fn(async (keys?: Keys) => pick(keys)),
     set: vi.fn(async (items: Record<string, unknown>) => {
@@ -85,10 +146,11 @@ beforeEach(() => {
       for (const k of [keys].flat()) delete store[k];
     }),
   };
-  vi.stubGlobal('chrome', { storage: { local, onChanged: { addListener: () => undefined } } });
+  vi.stubGlobal('chrome', { runtime: runtime(), storage: { local, onChanged: { addListener: () => undefined } } });
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.body.innerHTML = '';
@@ -133,10 +195,8 @@ it('saves only the changed platform setting at once if a platform checkbox chang
 it('shows the number of unexpired seen records per platform', async () => {
   const now = Date.now();
   store = {
-    'seen:reddit:t3_a': now - DAY,
-    'seen:reddit:t3_b': now - DAY,
-    'seen:reddit:t3_old': now - 30 * DAY,
-    'seen:wykop:link-1': now - DAY,
+    ...buckets('reddit', { t3_a: now - DAY, t3_b: now - DAY, t3_old: now - 30 * DAY }),
+    ...buckets('wykop', { 'link-1': now - DAY }),
     'setting:debug': false,
   };
   await open();
@@ -147,7 +207,7 @@ it('shows the number of unexpired seen records per platform', async () => {
 
 it('shows the seen count in en-US grouping also if the platform is turned off', async () => {
   const now = Date.now();
-  store = Object.fromEntries(Array.from({ length: 1284 }, (_, i) => [`seen:reddit:t3_${i}`, now - DAY]));
+  store = { [`seen:reddit:${dayOf(now - DAY)}`]: Object.fromEntries(Array.from({ length: 1284 }, (_, i) => [`t3_${i}`, now - DAY])) };
   store['setting:enabled:reddit'] = false;
   await open();
   await loaded();
@@ -159,7 +219,7 @@ it('shows the seen count in en-US grouping also if the platform is turned off', 
 it('shows dashes and disabled controls until the storage read resolves', async () => {
   const pending: Array<() => void> = [];
   local.get.mockImplementation((keys?: Keys) => new Promise((resolve) => pending.push(() => resolve(pick(keys)))));
-  store = { 'seen:reddit:t3_a': Date.now() - DAY };
+  store = buckets('reddit', { t3_a: Date.now() - DAY });
   await open();
 
   expect(counts()).toEqual(['-', '-', '-']);
@@ -193,7 +253,7 @@ it('disables Clear history and shows the empty text if no seen record is stored'
 it('asks in the popup to delete N seen posts and deletes nothing if Clear history is clicked', async () => {
   const confirm = vi.fn(() => true);
   vi.stubGlobal('confirm', confirm);
-  store = { 'seen:reddit:a': Date.now() - DAY, 'seen:reddit:b': Date.now() - DAY, 'seen:wykop:link-1': Date.now() - DAY };
+  store = { ...buckets('reddit', { a: Date.now() - DAY, b: Date.now() - DAY }), ...buckets('wykop', { 'link-1': Date.now() - DAY }) };
   const before = { ...store };
   await open();
   await loaded();
@@ -209,7 +269,7 @@ it('asks in the popup to delete N seen posts and deletes nothing if Clear histor
 });
 
 it('restores Clear history and keeps every key if Cancel is clicked', async () => {
-  store = { 'seen:reddit:a': Date.now() - DAY, 'seen:reddit:b': Date.now() - DAY, 'seen:wykop:link-1': Date.now() - DAY };
+  store = { ...buckets('reddit', { a: Date.now() - DAY, b: Date.now() - DAY }), ...buckets('wykop', { 'link-1': Date.now() - DAY }) };
   const before = { ...store };
   await open();
   await loaded();
@@ -225,9 +285,10 @@ it('restores Clear history and keeps every key if Cancel is clicked', async () =
 
 it('removes every seen record and no setting and shows zero counts if Delete is clicked', async () => {
   store = {
-    'seen:reddit:a': Date.now() - DAY,
-    'seen:wykop:link-1': Date.now() - DAY,
-    'seen:x:9': Date.now() - 40 * DAY,
+    ...buckets('reddit', { a: Date.now() - DAY }),
+    ...buckets('wykop', { 'link-1': Date.now() - DAY }),
+    ...buckets('x', { 9: Date.now() - 40 * DAY }),
+    'seen:reddit:t3_legacy': Date.now() - 40 * DAY,
     'setting:debug': true,
     'setting:enabled:x': false,
   };
@@ -244,16 +305,17 @@ it('removes every seen record and no setting and shows zero counts if Delete is 
 });
 
 it('keeps a seen record written after Delete resolved and counts it on the next popup open', async () => {
-  store = { 'seen:reddit:a': Date.now() - DAY };
+  store = buckets('reddit', { a: Date.now() - DAY });
   await open();
   await loaded();
   await click('Clear history');
   await click('Delete');
   await vi.waitFor(() => expect(shownText()).toContain('History cleared.'));
 
-  store['seen:reddit:t3_z'] = Date.now();
+  const today = `seen:reddit:${dayOf(Date.now())}`;
+  store[today] = { t3_z: Date.now() };
   await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(store).toHaveProperty('seen:reddit:t3_z');
+  expect(store).toHaveProperty([today, 't3_z']);
 
   await open();
   await loaded();
@@ -261,7 +323,7 @@ it('keeps a seen record written after Delete resolved and counts it on the next 
 });
 
 it('shows an error, reads the counts again and enables Clear history if the removal fails', async () => {
-  store = { 'seen:reddit:a': Date.now() - DAY, 'seen:reddit:b': Date.now() - DAY, 'seen:wykop:link-1': Date.now() - DAY };
+  store = { ...buckets('reddit', { a: Date.now() - DAY, b: Date.now() - DAY }), ...buckets('wykop', { 'link-1': Date.now() - DAY }) };
   local.remove.mockImplementation(async (keys: string | string[]) => {
     delete store[[keys].flat()[0]];
     throw new Error('remove failed');
@@ -294,7 +356,11 @@ const deferred = <T>() => {
   return { promise, resolve, reject };
 };
 const withAccess = (contains: Mock<Contains>, request: Mock<Request> = vi.fn(async () => true), global = 'chrome') => {
-  vi.stubGlobal(global, { storage: { local, onChanged: { addListener: () => undefined } }, permissions: { contains, request } });
+  vi.stubGlobal(global, {
+    runtime: runtime(),
+    storage: { local, onChanged: { addListener: () => undefined } },
+    permissions: { contains, request },
+  });
   return { contains, request };
 };
 const at = (s: string) =>
@@ -338,7 +404,7 @@ it('should show no access notice and no Grant access if access is granted', asyn
 it('should show no access notice and load the rest of the popup until the access check resolves', async () => {
   const check = deferred<boolean>();
   withAccess(vi.fn(() => check.promise));
-  store = { 'seen:reddit:t3_a': Date.now() - DAY };
+  store = buckets('reddit', { t3_a: Date.now() - DAY });
   await open();
   await loaded();
 
@@ -353,7 +419,7 @@ it('should show no access notice and load the rest of the popup until the access
 
 it('should show no access notice and keep Clear history working if the access check rejects', async () => {
   const { contains } = withAccess(vi.fn(async () => Promise.reject(new Error('contains failed'))));
-  store = { 'seen:reddit:a': Date.now() - DAY, 'setting:debug': true };
+  store = { ...buckets('reddit', { a: Date.now() - DAY }), 'setting:debug': true };
   await open();
   await loaded();
 
@@ -374,7 +440,7 @@ it('should show no access notice and no uncaught error if the access check throw
       throw new Error('contains threw');
     }),
   );
-  store = { 'seen:wykop:link-1': Date.now() - DAY };
+  store = buckets('wykop', { 'link-1': Date.now() - DAY });
   await open();
   await loaded();
 
@@ -527,4 +593,109 @@ it('should show the access notice through the browser global the same way as thr
 
   await vi.waitFor(() => expect(noticeShown()).toBe(true));
   expect(button('Grant access')?.disabled).toBe(false);
+});
+
+it('should read only the 31 day buckets of each platform and the 4 settings in one storage read if the popup opens', async () => {
+  vi.useFakeTimers({ now: Date.UTC(2026, 11, 16, 12), toFake: ['Date'] });
+  store = { ...buckets('reddit', { t3_a: Date.now() - DAY }), 'seen:wykop:link-1': Date.now() - DAY };
+  await open();
+  await loaded();
+
+  const days = Array.from({ length: 31 }, (_, i) => dayOf(Date.UTC(2026, 10, 16) + i * DAY));
+  const expected = [
+    ...['reddit', 'wykop', 'x'].flatMap((site) => days.map((day) => `seen:${site}:${day}`)),
+    'setting:debug',
+    'setting:enabled:reddit',
+    'setting:enabled:wykop',
+    'setting:enabled:x',
+  ];
+  const keys = local.get.mock.calls[0]?.[0];
+  expect(local.get).toHaveBeenCalledTimes(1);
+  expect(Array.isArray(keys) ? [...keys].sort() : keys).toEqual(expected.sort());
+});
+
+it('should count only entries younger than 30 days per platform if day buckets hold fresh and expired entries', async () => {
+  const now = Date.now();
+  store = {
+    ...buckets('reddit', { t3_a: now - DAY, t3_b: now - 10 * DAY, t3_c: now - 29 * DAY, t3_old: now - 30 * DAY }),
+    ...buckets('wykop', { 'link-1': now - DAY, 'entry-2': now - 2 * DAY }),
+  };
+  await open();
+  await loaded();
+
+  expect(counts()).toEqual(['3', '2', '0']);
+});
+
+it('should count a post once if its ID is in 2 day buckets of the platform', async () => {
+  const now = Date.now();
+  store = {
+    [`seen:reddit:${dayOf(now - 20 * DAY)}`]: { t3_a: now - 20 * DAY },
+    [`seen:reddit:${dayOf(now - DAY)}`]: { t3_a: now - DAY },
+  };
+  await open();
+  await loaded();
+
+  expect(counts()).toEqual(['1', '0', '0']);
+});
+
+it('should count only valid entries if a day bucket is not an object or an entry time is not a number', async () => {
+  const now = Date.now();
+  store = { [`seen:reddit:${dayOf(now)}`]: 'x', [`seen:reddit:${dayOf(now - DAY)}`]: { t3_a: 'bad', t3_b: now - DAY } };
+  await open();
+  await loaded();
+
+  expect(counts()).toEqual(['1', '0', '0']);
+  expect(shownText()).not.toContain('Could not');
+});
+
+it('should write only setting keys and remove no key from the popup if toggles, debug mode and Clear history are used', async () => {
+  send.mockImplementation(() => new Promise(() => undefined));
+  store = buckets('reddit', { t3_a: Date.now() - DAY });
+  await open();
+  await loaded();
+
+  toggle('Wykop')?.click();
+  debugBox()?.click();
+  await click('Clear history');
+  await click('Delete');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  expect(store).toMatchObject({ 'setting:enabled:wykop': false, 'setting:debug': true });
+  expect(local.set.mock.calls.flatMap(([items]) => Object.keys(items)).filter((key) => !key.startsWith('setting:'))).toEqual([]);
+  expect(local.remove).not.toHaveBeenCalled();
+});
+
+it('should show the clear error and read the counts again if the clear request rejects', async () => {
+  const now = Date.now();
+  store = buckets('reddit', { a: now - DAY, b: now - DAY });
+  await open();
+  await loaded();
+  expect(counts()).toEqual(['2', '0', '0']);
+
+  send.mockRejectedValue(new Error('Receiving end does not exist.'));
+  Object.assign(store, buckets('wykop', { 'link-1': now - DAY }));
+  await click('Clear history');
+  await click('Delete');
+
+  await vi.waitFor(() => expect(shownText()).toContain('Could not clear history.'));
+  await vi.waitFor(() => expect(counts()).toEqual(['2', '1', '0']));
+  expect(button('Clear history')?.disabled).toBe(false);
+});
+
+it('should show the same counts as before the migration if the background migrated legacy seen records', async () => {
+  const now = Date.now();
+  store = {
+    'seen:reddit:t3_a': now - DAY,
+    'seen:reddit:t3_b': now - 10 * DAY,
+    'seen:reddit:t3_c': now - 29 * DAY,
+    'seen:reddit:t3_old': now - 31 * DAY,
+    'seen:wykop:link-1': now - DAY,
+    'seen:wykop:entry-2': now - 2 * DAY,
+    'setting:debug': true,
+  };
+  await sweepInBackground();
+  await open();
+  await loaded();
+
+  expect(counts()).toEqual(['3', '2', '0']);
 });
