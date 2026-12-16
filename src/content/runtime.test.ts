@@ -325,7 +325,7 @@ it('reports the new count within 1 s if a post added by infinite scroll gets mar
   expect(badge()).toBe(1);
 });
 
-it('should read only the 31 day buckets of its platform and its 3 settings in one storage read if the page loads', async () => {
+it('should read only the 31 day buckets of its platform and its 4 settings in one storage read if the page loads', async () => {
   vi.setSystemTime(Date.UTC(2026, 11, 16, 12));
   store = {
     ...buckets('reddit', { t3_a: NOW - DAY }),
@@ -345,6 +345,7 @@ it('should read only the 31 day buckets of its platform and its 3 settings in on
       'setting:debug',
       'setting:enabled:reddit',
       'setting:allow:reddit',
+      'setting:selector:reddit',
     ].sort(),
   );
 });
@@ -559,4 +560,29 @@ it('should unmark posts within 1 s if an allowed list not matching the open page
   await vi.advanceTimersByTimeAsync(1000);
   expect(marked()).toEqual([]);
   expect(badge()).toBe(0);
+});
+
+it('should use the stored post selector, the selector of the matching allowed path over it, and the default for an invalid one', async () => {
+  history.replaceState(null, '', '/r/popular/');
+  store = {
+    'setting:selector:reddit': 'div.post',
+    'setting:allow:reddit': ['^/$', { path: '^/r/popular/', selector: 'p.post' }],
+    ...buckets('reddit', { t3_a: NOW - DAY, t3_b: NOW - DAY }),
+  };
+  document.body.innerHTML =
+    '<div class="post"><shreddit-post id="t3_a"></shreddit-post></div><p class="post"><shreddit-post id="t3_b"></shreddit-post></p>';
+  const isMarked = (tag: string) => document.querySelector(tag)?.classList.contains('purefeed-seen');
+  await start('reddit');
+  expect([isMarked('div'), isMarked('p')]).toEqual([false, true]);
+
+  history.pushState(null, '', '/');
+  append('t3_c');
+  await vi.advanceTimersByTimeAsync(200);
+  expect([isMarked('div'), isMarked('p')]).toEqual([true, false]);
+
+  onChanged({ 'setting:selector:reddit': { newValue: 'div[' } }, 'local');
+  await vi.advanceTimersByTimeAsync(1000);
+  expect([isMarked('div'), isMarked('p')]).toEqual([false, false]);
+  expect(document.querySelectorAll('shreddit-post.purefeed-seen')).toHaveLength(2);
+  expect(badge()).toBe(2);
 });

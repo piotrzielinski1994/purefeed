@@ -48,6 +48,8 @@ const type = (input: HTMLInputElement | undefined, value: string) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
   input.dispatchEvent(new Event('input', { bubbles: true }));
 };
+const field = (name: string) =>
+  [...document.querySelectorAll<HTMLInputElement>('input[type="text"]')].filter((input) => nameOf(input) === name);
 const shown = (el: Element) => !el.closest('[hidden]');
 const checkboxes = () => [...document.querySelectorAll<HTMLButtonElement>('[role="switch"]')];
 const on = (el: Element | undefined) => (el ? el.getAttribute('aria-checked') === 'true' : undefined);
@@ -603,7 +605,7 @@ it('should show the access notice through the browser global the same way as thr
   expect(button('Grant access')?.disabled).toBe(false);
 });
 
-it('should read only the 31 day buckets of each platform and the 7 settings in one storage read if the popup opens', async () => {
+it('should read only the 31 day buckets of each platform and the 10 settings in one storage read if the popup opens', async () => {
   vi.useFakeTimers({ now: Date.UTC(2026, 11, 16, 12), toFake: ['Date'] });
   store = { ...buckets('reddit', { t3_a: Date.now() - DAY }), 'seen:wykop:link-1': Date.now() - DAY };
   await open();
@@ -619,6 +621,9 @@ it('should read only the 31 day buckets of each platform and the 7 settings in o
     'setting:allow:reddit',
     'setting:allow:wykop',
     'setting:allow:x',
+    'setting:selector:reddit',
+    'setting:selector:wykop',
+    'setting:selector:x',
   ];
   const keys = local.get.mock.calls[0]?.[0];
   expect(local.get).toHaveBeenCalledTimes(1);
@@ -756,4 +761,38 @@ it('should flag an invalid allowed path and flag it no more once it is valid', a
   type(patterns('X')[0], '(a)');
   await vi.waitFor(() => expect(patterns('X')[0].getAttribute('aria-invalid')).toBe('false'));
   expect(shownText()).not.toContain('Invalid regular expression');
+});
+
+it('should show the default post selector per platform if none is stored, save a typed one at once and flag an invalid one', async () => {
+  store = { 'setting:selector:x': 'div.tweet' };
+  await open();
+  await loaded();
+
+  await vi.waitFor(() => expect(field('Post selector on X')[0]?.value).toBe('div.tweet'));
+  expect(field('Post selector on Reddit')[0].value).toBe('shreddit-post[id^="t3_"]');
+
+  type(field('Post selector on Reddit')[0], 'article[');
+  await vi.waitFor(() => expect(store['setting:selector:reddit']).toBe('article['));
+  await vi.waitFor(() => expect(field('Post selector on Reddit')[0].getAttribute('aria-invalid')).toBe('true'));
+  expect(shownText()).toContain('Invalid CSS selector');
+
+  type(field('Post selector on Reddit')[0], 'article');
+  await vi.waitFor(() => expect(store['setting:selector:reddit']).toBe('article'));
+  expect(shownText()).not.toContain('Invalid CSS selector');
+});
+
+it('should save the selector of an allowed path with its path and keep a path without a selector as text', async () => {
+  store = { 'setting:allow:wykop': ['^/hity', { path: '^/mikroblog', selector: 'li.entry' }] };
+  await open();
+  await loaded();
+
+  await vi.waitFor(() => expect(field('Selector for allowed path on Wykop').map((input) => input.value)).toEqual(['', 'li.entry']));
+  type(field('Selector for allowed path on Wykop')[0], 'div.hit');
+
+  await vi.waitFor(() =>
+    expect(store['setting:allow:wykop']).toEqual([
+      { path: '^/hity', selector: 'div.hit' },
+      { path: '^/mikroblog', selector: 'li.entry' },
+    ]),
+  );
 });

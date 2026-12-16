@@ -14,6 +14,7 @@ it('describes the platform toggles, seen counts, Clear history and the badge in 
   expect(usage).toMatch(/badge/i);
   expect(section('Privacy')).toContain('setting:enabled:');
   expect(section('Privacy')).toContain('setting:allow:');
+  expect(section('Privacy')).toContain('setting:selector:');
   expect(usage).toContain('Allowed paths');
 });
 

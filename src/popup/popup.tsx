@@ -5,7 +5,18 @@ import { hasOrigins, requestOrigins, sendMessage, storage } from '../compat/brow
 import { PLATFORM_LABELS, PLATFORM_MATCHES, PLATFORMS, type SiteName } from '../shared/hosts.ts';
 import { clearHistory, isCleared } from '../shared/messages.ts';
 import { readSeen, windowKeys } from '../shared/seen-store.ts';
-import { allowedPatterns, allowKey, compilePattern, DEBUG_KEY, enabledKey, isEnabled } from '../shared/settings.ts';
+import {
+  allowedPaths,
+  allowKey,
+  compilePattern,
+  DEBUG_KEY,
+  DEFAULT_SELECTORS,
+  enabledKey,
+  isEnabled,
+  isValidSelector,
+  selectorKey,
+  storedPaths,
+} from '../shared/settings.ts';
 
 const EMPTY = 'No seen posts yet.';
 const CLEARED = 'History cleared.';
@@ -14,18 +25,32 @@ const CLEAR_ERROR = 'Could not clear history.';
 const NO_COUNT = '-';
 const REQUEST_ERROR = 'Could not request access.';
 const INVALID = 'Invalid regular expression';
+const INVALID_SELECTOR = 'Invalid CSS selector';
 
 type Items = Record<string, unknown>;
-type Pattern = { id: number; value: string };
-type Patterns = Record<SiteName, Pattern[]>;
+type Pattern = { id: number; path: string; selector: string };
+type Page = { selector: string; paths: Pattern[] };
+type Pages = Record<SiteName, Page>;
 
 const local = storage();
 const format = (n: number): string => n.toLocaleString('en-US');
 let nextId = 0;
-const toPatterns = (items: Items): Patterns =>
+const stored = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
+const toPages = (items: Items): Pages =>
   Object.fromEntries(
-    PLATFORMS.map((site) => [site, allowedPatterns(site, items[allowKey(site)]).map((value) => ({ id: nextId++, value }))]),
-  ) as Patterns;
+    PLATFORMS.map((site) => [
+      site,
+      {
+        selector: stored(items[selectorKey(site)]) ?? DEFAULT_SELECTORS[site],
+        paths: allowedPaths(site, items[allowKey(site)]).map((path) => ({ id: nextId++, ...path })),
+      },
+    ]),
+  ) as Pages;
+const isBadSelector = (selector: string): boolean => selector.trim() !== '' && !isValidSelector(selector);
+
+function FieldError({ message }: { message: string | false }) {
+  return message ? <p className="text-xs text-red-600 dark:text-red-400">{message}</p> : null;
+}
 
 function Switch({
   isOn,
@@ -74,7 +99,7 @@ function Popup() {
   const [items, setItems] = useState<Items | null>(null);
   const [failed, setFailed] = useState(false);
   const [note, setNote] = useState<string | undefined>();
-  const [patterns, setPatterns] = useState<Patterns | null>(null);
+  const [pages, setPages] = useState<Pages | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const [needsAccess, setNeedsAccess] = useState(false);
@@ -84,13 +109,19 @@ function Popup() {
 
   const load = (next?: string, now = Date.now()): Promise<void> =>
     local
-      .get([...PLATFORMS.flatMap((site) => windowKeys(site, now)), DEBUG_KEY, ...PLATFORMS.map(enabledKey), ...PLATFORMS.map(allowKey)])
+      .get([
+        ...PLATFORMS.flatMap((site) => windowKeys(site, now)),
+        DEBUG_KEY,
+        ...PLATFORMS.map(enabledKey),
+        ...PLATFORMS.map(allowKey),
+        ...PLATFORMS.map(selectorKey),
+      ])
       .then(
         (read) => {
           setItems(read);
           setFailed(false);
           setNote(next);
-          setPatterns((shown) => shown ?? toPatterns(read));
+          setPages((shown) => shown ?? toPages(read));
         },
         () => {
           setFailed(true);
@@ -118,14 +149,14 @@ function Popup() {
     void local.set({ [key]: value });
   };
 
-  const changePatterns = (site: SiteName, next: Pattern[]): void => {
-    setPatterns((current) => (current ? { ...current, [site]: next } : current));
-    void local.set({
-      [allowKey(site)]: allowedPatterns(
-        site,
-        next.map((p) => p.value),
-      ),
-    });
+  const changePaths = (site: SiteName, paths: Pattern[]): void => {
+    setPages((current) => (current ? { ...current, [site]: { ...current[site], paths } } : current));
+    void local.set({ [allowKey(site)]: storedPaths(paths) });
+  };
+
+  const changeSelector = (site: SiteName, selector: string): void => {
+    setPages((current) => (current ? { ...current, [site]: { ...current[site], selector } } : current));
+    void local.set({ [selectorKey(site)]: selector });
   };
 
   const remove = (): void => {
@@ -156,7 +187,7 @@ function Popup() {
   };
 
   return (
-    <div className="flex w-[22rem] flex-col px-3 pt-3">
+    <div className="flex w-[30rem] flex-col px-3 pt-3">
       <div id="access" hidden={!needsAccess} className="mb-3 flex flex-col gap-2 border bg-muted/30 p-2">
         <p>PureFeed needs access to Reddit, Wykop and X.</p>
         <Button size="sm" className="self-start" disabled={isGranting} onClick={grant}>
@@ -196,17 +227,36 @@ function Popup() {
         </tbody>
       </table>
       <Section
-        title="Allowed paths"
-        hint="Hide and record only where path and query match one regular expression; an empty list allows every path."
+        title="Pages"
+        hint="Posts are hidden and recorded only on a page whose path and query match an allowed path (regular expression), with its selector if set, else the post selector. An empty list allows every path."
       >
         {PLATFORMS.map((site) => {
           const label = PLATFORM_LABELS[site];
-          const list = patterns?.[site] ?? [];
+          const page = pages?.[site];
+          const list = page?.paths ?? [];
+          const change = (id: number, field: 'path' | 'selector', value: string): void =>
+            changePaths(
+              site,
+              list.map((p) => (p.id === id ? { ...p, [field]: value } : p)),
+            );
           return (
             <fieldset key={site} className="m-0 mt-2 flex min-w-0 flex-col gap-1 border-0 p-0">
               <legend className="mb-1 p-0 text-xs font-medium">{label}</legend>
+              <Input
+                type="text"
+                aria-label={`Post selector on ${label}`}
+                aria-invalid={isBadSelector(page?.selector ?? '')}
+                title={isBadSelector(page?.selector ?? '') ? INVALID_SELECTOR : ''}
+                placeholder={DEFAULT_SELECTORS[site]}
+                disabled={!page}
+                value={page?.selector ?? ''}
+                onChange={(event) => changeSelector(site, event.target.value)}
+                className="h-8 font-mono text-sm"
+              />
+              <FieldError message={isBadSelector(page?.selector ?? '') && INVALID_SELECTOR} />
               {list.map((pattern) => {
-                const isInvalid = compilePattern(pattern.value) === null;
+                const isInvalid = compilePattern(pattern.path) === null;
+                const isInvalidSelector = isBadSelector(pattern.selector);
                 return (
                   <div key={pattern.id} className="flex flex-col gap-0.5">
                     <div className="flex">
@@ -221,14 +271,19 @@ function Popup() {
                         aria-label={`Allowed path on ${label}`}
                         aria-invalid={isInvalid}
                         title={isInvalid ? INVALID : ''}
-                        value={pattern.value}
-                        onChange={(event) =>
-                          changePatterns(
-                            site,
-                            list.map((p) => (p.id === pattern.id ? { ...p, value: event.target.value } : p)),
-                          )
-                        }
+                        value={pattern.path}
+                        onChange={(event) => change(pattern.id, 'path', event.target.value)}
                         className="h-8 flex-1 font-mono text-sm"
+                      />
+                      <Input
+                        type="text"
+                        aria-label={`Selector for allowed path on ${label}`}
+                        aria-invalid={isInvalidSelector}
+                        title={isInvalidSelector ? INVALID_SELECTOR : ''}
+                        placeholder="Post selector"
+                        value={pattern.selector}
+                        onChange={(event) => change(pattern.id, 'selector', event.target.value)}
+                        className="h-8 flex-1 border-l-0 font-mono text-sm"
                       />
                       <Button
                         variant="outline"
@@ -236,7 +291,7 @@ function Popup() {
                         aria-label={`Remove allowed path on ${label}`}
                         className="border-l-0"
                         onClick={() =>
-                          changePatterns(
+                          changePaths(
                             site,
                             list.filter((p) => p.id !== pattern.id),
                           )
@@ -245,7 +300,8 @@ function Popup() {
                         Remove
                       </Button>
                     </div>
-                    {isInvalid && <p className="text-xs text-red-600 dark:text-red-400">{INVALID}</p>}
+                    <FieldError message={isInvalid && INVALID} />
+                    <FieldError message={isInvalidSelector && INVALID_SELECTOR} />
                   </div>
                 );
               })}
@@ -254,11 +310,11 @@ function Popup() {
                 className="self-start"
                 size="sm"
                 aria-label={`Add allowed path on ${label}`}
-                disabled={patterns === null || failed}
+                disabled={pages === null || failed}
                 onClick={() => {
                   const id = nextId++;
                   focusId.current = id;
-                  changePatterns(site, [...list, { id, value: '' }]);
+                  changePaths(site, [...list, { id, path: '', selector: '' }]);
                 }}
               >
                 Add path
