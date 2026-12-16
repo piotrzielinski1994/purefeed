@@ -13,8 +13,8 @@ it('describes the platform toggles, seen counts, Clear history and the badge in 
   expect(usage).toContain('Clear history');
   expect(usage).toMatch(/badge/i);
   expect(section('Privacy')).toContain('setting:enabled:');
-  expect(section('Privacy')).toContain('setting:exclude:');
-  expect(usage).toContain('Excluded paths');
+  expect(section('Privacy')).toContain('setting:allow:');
+  expect(usage).toContain('Allowed paths');
 });
 
 it('should name the day bucket key and the background deletion in Privacy and not the per-post key or the page-load deletion', () => {

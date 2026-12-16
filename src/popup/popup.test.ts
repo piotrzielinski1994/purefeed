@@ -42,7 +42,7 @@ const nameOf = (el: Element): string => {
   return text(forLabel ?? el.closest('label') ?? el);
 };
 const patterns = (label: string) =>
-  [...document.querySelectorAll<HTMLInputElement>('input[type="text"]')].filter((input) => nameOf(input) === `Excluded path on ${label}`);
+  [...document.querySelectorAll<HTMLInputElement>('input[type="text"]')].filter((input) => nameOf(input) === `Allowed path on ${label}`);
 const type = (input: HTMLInputElement | undefined, value: string) => {
   if (!input) throw new Error('no input');
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
@@ -616,9 +616,9 @@ it('should read only the 31 day buckets of each platform and the 7 settings in o
     'setting:enabled:reddit',
     'setting:enabled:wykop',
     'setting:enabled:x',
-    'setting:exclude:reddit',
-    'setting:exclude:wykop',
-    'setting:exclude:x',
+    'setting:allow:reddit',
+    'setting:allow:wykop',
+    'setting:allow:x',
   ];
   const keys = local.get.mock.calls[0]?.[0];
   expect(local.get).toHaveBeenCalledTimes(1);
@@ -711,39 +711,42 @@ it('should show the same counts as before the migration if the background migrat
   expect(counts()).toEqual(['3', '2', '0']);
 });
 
-it('should show the stored excluded paths per platform in one input each', async () => {
-  store = { 'setting:exclude:reddit': ['^/r/', 'sort=new'], 'setting:exclude:x': ['^/hashtag/'] };
+it('should show the default allowed paths per platform if no list is stored and the stored list otherwise', async () => {
+  store = { 'setting:allow:reddit': ['^/r/', 'sort=new'], 'setting:allow:x': [] };
   await open();
   await loaded();
 
-  expect(patterns('Reddit').map((input) => input.value)).toEqual(['^/r/', 'sort=new']);
-  expect(patterns('Wykop')).toEqual([]);
-  expect(patterns('X').map((input) => input.value)).toEqual(['^/hashtag/']);
+  await vi.waitFor(() => expect(patterns('Reddit').map((input) => input.value)).toEqual(['^/r/', 'sort=new']));
+  expect(patterns('Wykop').map((input) => input.value)).toEqual(['^/(strona/\\d+/?)?(\\?|$)', '^/wykopalisko', '^/hity', '^/mikroblog']);
+  expect(patterns('X')).toEqual([]);
 });
 
-it('should save the non-empty excluded paths of a platform at once if one is added, typed or removed', async () => {
-  store = { 'setting:exclude:wykop': ['^/tag/'] };
+it('should save the non-empty allowed paths of a platform at once if one is added, typed or removed', async () => {
+  store = { 'setting:allow:wykop': ['^/tag/'] };
   await open();
   await loaded();
 
-  await click('Add excluded path on Wykop');
+  await click('Add allowed path on Wykop');
   await vi.waitFor(() => expect(patterns('Wykop').map((input) => input.value)).toEqual(['^/tag/', '']));
   expect(document.activeElement).toBe(patterns('Wykop')[1]);
-  expect(store['setting:exclude:wykop']).toEqual(['^/tag/']);
+  expect(store['setting:allow:wykop']).toEqual(['^/tag/']);
 
   type(patterns('Wykop')[1], '^/mikroblog/');
-  await vi.waitFor(() => expect(store['setting:exclude:wykop']).toEqual(['^/tag/', '^/mikroblog/']));
+  await vi.waitFor(() => expect(store['setting:allow:wykop']).toEqual(['^/tag/', '^/mikroblog/']));
 
-  button('Remove excluded path on Wykop')?.click();
-  await vi.waitFor(() => expect(store['setting:exclude:wykop']).toEqual(['^/mikroblog/']));
-  expect(Object.keys(store).filter((key) => key.startsWith('setting:exclude:'))).toEqual(['setting:exclude:wykop']);
+  button('Remove allowed path on Wykop')?.click();
+  await vi.waitFor(() => expect(store['setting:allow:wykop']).toEqual(['^/mikroblog/']));
+  button('Remove allowed path on Wykop')?.click();
+  await vi.waitFor(() => expect(store['setting:allow:wykop']).toEqual([]));
+  expect(Object.keys(store).filter((key) => key.startsWith('setting:allow:'))).toEqual(['setting:allow:wykop']);
 });
 
-it('should flag an invalid excluded path and flag it no more once it is valid', async () => {
+it('should flag an invalid allowed path and flag it no more once it is valid', async () => {
+  store = { 'setting:allow:x': [] };
   await open();
   await loaded();
 
-  await click('Add excluded path on X');
+  await click('Add allowed path on X');
   await vi.waitFor(() => expect(patterns('X')).toHaveLength(1));
   type(patterns('X')[0], '(');
   await vi.waitFor(() => expect(patterns('X')[0].getAttribute('aria-invalid')).toBe('true'));

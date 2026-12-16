@@ -1,7 +1,7 @@
 import { sendMessage, storage, storageChanged } from '../compat/browser.ts';
 import { markedCount, seenPost } from '../shared/messages.ts';
 import { isBucketKey, readSeen, seenPrefix, windowKeys } from '../shared/seen-store.ts';
-import { DEBUG_KEY, enabledKey, excludeKey, excludeMatcher, isEnabled } from '../shared/settings.ts';
+import { allowKey, allowMatcher, DEBUG_KEY, enabledKey, isEnabled } from '../shared/settings.ts';
 import { findPosts, type SiteName } from './sites.ts';
 import { createDwellTracker } from './visibility.ts';
 
@@ -12,7 +12,7 @@ const SCAN_DELAY_MS = 200;
 export async function start(site: SiteName): Promise<void> {
   const local = storage();
   const now = Date.now();
-  const items = await local.get([...windowKeys(site, now), DEBUG_KEY, enabledKey(site), excludeKey(site)]);
+  const items = await local.get([...windowKeys(site, now), DEBUG_KEY, enabledKey(site), allowKey(site)]);
   const previous = new Set(readSeen(items, site, now).keys());
   let buckets: Record<string, unknown> = items;
 
@@ -23,8 +23,8 @@ export async function start(site: SiteName): Promise<void> {
 
   const ownSeen = seenPrefix(site);
   let isOn = isEnabled(items[enabledKey(site)]);
-  let isExcluded = excludeMatcher(items[excludeKey(site)]);
-  const isActive = (): boolean => isOn && !isExcluded(location.pathname + location.search);
+  let isAllowed = allowMatcher(site, items[allowKey(site)]);
+  const isActive = (): boolean => isOn && isAllowed(location.pathname + location.search);
   let reported: number | null = null;
   const recorded = new Set(previous);
   const marked = new Set<string>();
@@ -60,8 +60,8 @@ export async function start(site: SiteName): Promise<void> {
     if (DEBUG_KEY in changes) setDebug(changes[DEBUG_KEY].newValue);
     const toggled = changes[enabledKey(site)];
     if (toggled) isOn = isEnabled(toggled.newValue);
-    const excludes = changes[excludeKey(site)];
-    if (excludes) isExcluded = excludeMatcher(excludes.newValue);
+    const allowed = changes[allowKey(site)];
+    if (allowed) isAllowed = allowMatcher(site, allowed.newValue);
     const changed = Object.keys(changes).filter((key) => key.startsWith(ownSeen) && isBucketKey(key));
     const before = readSeen(buckets, site, now);
     buckets = { ...buckets, ...Object.fromEntries(changed.map((key) => [key, changes[key].newValue])) };
@@ -72,7 +72,7 @@ export async function start(site: SiteName): Promise<void> {
       recorded.delete(id);
       marked.delete(id);
     });
-    if (toggled || excludes || removed.length) scan();
+    if (toggled || allowed || removed.length) scan();
   });
 
   let queued = false;

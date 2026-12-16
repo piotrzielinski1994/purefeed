@@ -47,7 +47,14 @@ Firefox removes a temporary add-on when it restarts.
 - Toolbar popup -> "PureFeed needs access to Reddit, Wykop and X." and "Grant access": shown when access to at least 1 of the 3 sites is missing (Firefox after install, Chrome after you withhold site access).
 - Toolbar popup -> "Debug mode" switch: seen posts get a red outline instead of `display: none`. Open tabs switch at once (`storage.local` key `setting:debug`).
 - Toolbar popup -> "Hide seen posts on <platform>" switch per platform (on by default): off stops hiding and recording on that platform. Open tabs switch at once.
-- Toolbar popup -> "Excluded paths" per platform: one regular expression per input, tested against path and query (`location.pathname + location.search`), e.g. `^/r/(?!popular/)` on Reddit for subreddit pages. A matching page neither hides nor records posts, also after in-app navigation; an invalid expression shows "Invalid regular expression" and is ignored. "Add path" adds an input, "Remove" deletes it; changes save at once.
+- Toolbar popup -> "Allowed paths" per platform: one regular expression per input, tested against path and query (`location.pathname + location.search`). Posts are hidden and recorded only on a page that matches one expression, also after in-app navigation; an empty list allows every path. An invalid expression shows "Invalid regular expression" and is ignored. "Add path" adds an input, "Remove" deletes it; changes save at once.
+- Default allowed paths (used until the list of the platform is first changed):
+
+  | Platform | Default allowed paths                                                 |
+  | -------- | --------------------------------------------------------------------- |
+  | Reddit   | `^/(best/\|hot/\|new/\|top/\|rising/)?(\?\|$)`, `^/r/(popular\|all)/` |
+  | Wykop    | `^/(strona/\d+/?)?(\?\|$)`, `^/wykopalisko`, `^/hity`, `^/mikroblog`  |
+  | X        | `^/home(\?\|$)`                                                       |
 - Toolbar popup -> seen count per platform (entries younger than 30 days) and "Clear history": deletes every seen post after an in-popup confirm; open tabs show their posts again at once.
 - Toolbar badge: number of posts hidden (or outlined in debug mode) on the current page load of the tab; empty at 0, `999+` above 999.
 
@@ -61,7 +68,7 @@ Firefox removes a temporary add-on when it restarts.
 
 - Data stays in the browser: `storage.local` keys `seen:<platform>:<YYYY-MM-DD>` (UTC day), each mapping post ID to the time the post was seen.
 - Entries older than 30 days are not used; the background deletes them on browser start, on "Clear history", or on the first seen post of a platform on a later day.
-- Settings: `storage.local` keys `setting:debug`, `setting:enabled:<platform>` and `setting:exclude:<platform>` (list of excluded path expressions).
+- Settings: `storage.local` keys `setting:debug`, `setting:enabled:<platform>` and `setting:allow:<platform>` (list of allowed path expressions).
 - No network requests, no telemetry.
 
 ## Limitations

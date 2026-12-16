@@ -344,7 +344,7 @@ it('should read only the 31 day buckets of its platform and its 3 settings in on
       ...windowDays(Date.UTC(2026, 10, 16)).map((day) => `seen:reddit:${day}`),
       'setting:debug',
       'setting:enabled:reddit',
-      'setting:exclude:reddit',
+      'setting:allow:reddit',
     ].sort(),
   );
 });
@@ -458,9 +458,9 @@ it('should mark the same posts as before the migration if the background migrate
   expect(badge()).toBe(3);
 });
 
-it('should not mark, record or count posts if the path and query match an excluded pattern and skip an invalid pattern', async () => {
+it('should not mark, record or count posts if the path and query match no allowed pattern and skip an invalid pattern', async () => {
   history.replaceState(null, '', '/r/typescript/?sort=new');
-  store = { 'setting:exclude:reddit': ['(', '^/r/(?!popular)'], ...buckets('reddit', { t3_old: NOW - DAY }) };
+  store = { 'setting:allow:reddit': ['(', '^/r/popular/'], ...buckets('reddit', { t3_old: NOW - DAY }) };
   feed('t3_old', 't3_new');
   await start('reddit');
 
@@ -472,21 +472,57 @@ it('should not mark, record or count posts if the path and query match an exclud
   expect(badge()).toBe(0);
 });
 
-it('should mark and record posts if no excluded pattern matches the path and query', async () => {
-  history.replaceState(null, '', '/r/popular/');
-  store = { 'setting:exclude:reddit': ['^/r/(?!popular)', 'sort=new'], ...buckets('reddit', { t3_old: NOW - DAY }) };
+it('should mark and record posts if an allowed pattern matches the path and query, and on every path if the list is empty', async () => {
+  history.replaceState(null, '', '/r/typescript/?sort=new');
+  store = { 'setting:allow:reddit': ['^/r/popular/', 'sort=new'], ...buckets('reddit', { t3_old: NOW - DAY }) };
   feed('t3_old', 't3_new');
   await start('reddit');
 
   show(post('t3_new'), 1);
   await vi.advanceTimersByTimeAsync(1000);
-
   expect(marked()).toEqual(['t3_old']);
   expect(seenSent()).toEqual([seenPost('reddit', 't3_new', NOW + 1000)]);
+
+  history.replaceState(null, '', '/user/someone/');
+  onChanged({ 'setting:allow:reddit': { newValue: [] } }, 'local');
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(marked()).toEqual(['t3_old']);
 });
 
-it('should unmark posts and stop recording within 1 s after in-app navigation to an excluded path, and mark again after navigation back', async () => {
-  store = { 'setting:exclude:reddit': ['^/r/'], ...buckets('reddit', { t3_old: NOW - DAY }) };
+it.each([
+  ['reddit', '/', true],
+  ['reddit', '/?feed=home', true],
+  ['reddit', '/best/', true],
+  ['reddit', '/r/popular/', true],
+  ['reddit', '/r/all/', true],
+  ['reddit', '/r/typescript/', false],
+  ['reddit', '/user/someone/', false],
+  ['wykop', '/', true],
+  ['wykop', '/strona/2', true],
+  ['wykop', '/wykopalisko', true],
+  ['wykop', '/hity/tygodnia', true],
+  ['wykop', '/mikroblog/strona/2', true],
+  ['wykop', '/tag/polska', false],
+  ['wykop', '/ludzie/someone', false],
+  ['x', '/home', true],
+  ['x', '/NASA', false],
+  ['x', '/hashtag/news', false],
+] as const)('should apply the default allowed paths of %s to %s: %s if no list is stored', async (site, path, isAllowed) => {
+  history.replaceState(null, '', path);
+  const old: Record<string, string> = { reddit: 't3_old', wykop: 'link-1', x: '1' };
+  store = buckets(site, { [old[site]]: NOW - DAY });
+  document.body.innerHTML = {
+    reddit: '<article><shreddit-post id="t3_old"></shreddit-post></article>',
+    wykop: '<section class="link-block" id="link-1"></section>',
+    x: '<article><a id="x-time" href="/NASA/status/1"><time></time></a></article>',
+  }[site];
+  await start(site);
+
+  expect(badge()).toBe(isAllowed ? 1 : 0);
+});
+
+it('should unmark posts and stop recording within 1 s after in-app navigation to a path no allowed pattern matches, and mark again after navigation back', async () => {
+  store = { 'setting:allow:reddit': ['^/$'], ...buckets('reddit', { t3_old: NOW - DAY }) };
   feed('t3_old');
   await start('reddit');
   expect(marked()).toEqual(['t3_old']);
@@ -508,18 +544,18 @@ it('should unmark posts and stop recording within 1 s after in-app navigation to
   expect(badge()).toBe(1);
 });
 
-it('should unmark posts within 1 s if an excluded pattern matching the open page is saved', async () => {
+it('should unmark posts within 1 s if an allowed list not matching the open page is saved', async () => {
   history.replaceState(null, '', '/r/typescript/');
-  store = buckets('reddit', { t3_old: NOW - DAY });
+  store = { 'setting:allow:reddit': ['^/r/'], ...buckets('reddit', { t3_old: NOW - DAY }) };
   feed('t3_old');
   await start('reddit');
   expect(marked()).toEqual(['t3_old']);
 
-  onChanged({ 'setting:exclude:wykop': { newValue: ['^/'] } }, 'local');
+  onChanged({ 'setting:allow:wykop': { newValue: ['^/$'] } }, 'local');
   await vi.advanceTimersByTimeAsync(1000);
   expect(marked()).toEqual(['t3_old']);
 
-  onChanged({ 'setting:exclude:reddit': { newValue: ['^/r/'] } }, 'local');
+  onChanged({ 'setting:allow:reddit': { newValue: ['^/$'] } }, 'local');
   await vi.advanceTimersByTimeAsync(1000);
   expect(marked()).toEqual([]);
   expect(badge()).toBe(0);

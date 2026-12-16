@@ -5,7 +5,7 @@ import { hasOrigins, requestOrigins, sendMessage, storage } from '../compat/brow
 import { PLATFORM_LABELS, PLATFORM_MATCHES, PLATFORMS, type SiteName } from '../shared/hosts.ts';
 import { clearHistory, isCleared } from '../shared/messages.ts';
 import { readSeen, windowKeys } from '../shared/seen-store.ts';
-import { compilePattern, DEBUG_KEY, enabledKey, excludeKey, excludePatterns, isEnabled } from '../shared/settings.ts';
+import { allowedPatterns, allowKey, compilePattern, DEBUG_KEY, enabledKey, isEnabled } from '../shared/settings.ts';
 
 const EMPTY = 'No seen posts yet.';
 const CLEARED = 'History cleared.';
@@ -24,7 +24,7 @@ const format = (n: number): string => n.toLocaleString('en-US');
 let nextId = 0;
 const toPatterns = (items: Items): Patterns =>
   Object.fromEntries(
-    PLATFORMS.map((site) => [site, excludePatterns(items[excludeKey(site)]).map((value) => ({ id: nextId++, value }))]),
+    PLATFORMS.map((site) => [site, allowedPatterns(site, items[allowKey(site)]).map((value) => ({ id: nextId++, value }))]),
   ) as Patterns;
 
 function Switch({
@@ -84,7 +84,7 @@ function Popup() {
 
   const load = (next?: string, now = Date.now()): Promise<void> =>
     local
-      .get([...PLATFORMS.flatMap((site) => windowKeys(site, now)), DEBUG_KEY, ...PLATFORMS.map(enabledKey), ...PLATFORMS.map(excludeKey)])
+      .get([...PLATFORMS.flatMap((site) => windowKeys(site, now)), DEBUG_KEY, ...PLATFORMS.map(enabledKey), ...PLATFORMS.map(allowKey)])
       .then(
         (read) => {
           setItems(read);
@@ -120,7 +120,12 @@ function Popup() {
 
   const changePatterns = (site: SiteName, next: Pattern[]): void => {
     setPatterns((current) => (current ? { ...current, [site]: next } : current));
-    void local.set({ [excludeKey(site)]: excludePatterns(next.map((p) => p.value)) });
+    void local.set({
+      [allowKey(site)]: allowedPatterns(
+        site,
+        next.map((p) => p.value),
+      ),
+    });
   };
 
   const remove = (): void => {
@@ -191,12 +196,8 @@ function Popup() {
         </tbody>
       </table>
       <Section
-        title="Excluded paths"
-        hint={
-          <>
-            Regular expressions on path and query, e.g. <code className="font-mono">^/r/</code>
-          </>
-        }
+        title="Allowed paths"
+        hint="Hide and record only where path and query match one regular expression; an empty list allows every path."
       >
         {PLATFORMS.map((site) => {
           const label = PLATFORM_LABELS[site];
@@ -217,7 +218,7 @@ function Popup() {
                           }
                         }}
                         type="text"
-                        aria-label={`Excluded path on ${label}`}
+                        aria-label={`Allowed path on ${label}`}
                         aria-invalid={isInvalid}
                         title={isInvalid ? INVALID : ''}
                         value={pattern.value}
@@ -232,7 +233,7 @@ function Popup() {
                       <Button
                         variant="outline"
                         size="sm"
-                        aria-label={`Remove excluded path on ${label}`}
+                        aria-label={`Remove allowed path on ${label}`}
                         className="border-l-0"
                         onClick={() =>
                           changePatterns(
@@ -252,7 +253,7 @@ function Popup() {
                 variant="outline"
                 className="self-start"
                 size="sm"
-                aria-label={`Add excluded path on ${label}`}
+                aria-label={`Add allowed path on ${label}`}
                 disabled={patterns === null || failed}
                 onClick={() => {
                   const id = nextId++;
