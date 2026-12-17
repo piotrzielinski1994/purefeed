@@ -7,7 +7,6 @@ import { createDwellTracker } from './visibility.ts';
 
 const MARK = 'purefeed-seen';
 const DEBUG = 'purefeed-debug';
-const SCAN_DELAY_MS = 200;
 
 export async function start(site: SiteName): Promise<void> {
   const local = storage();
@@ -90,14 +89,6 @@ export async function start(site: SiteName): Promise<void> {
     if (toggled || allowChange || selectorChange || removed.length) scan();
   });
 
-  let queued = false;
-  new MutationObserver(() => {
-    if (queued) return;
-    queued = true;
-    setTimeout(() => {
-      queued = false;
-      scan();
-    }, SCAN_DELAY_MS);
-  }).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
   scan();
 }

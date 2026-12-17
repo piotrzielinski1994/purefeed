@@ -42,7 +42,7 @@ Firefox removes a temporary add-on when it restarts.
 ## Usage
 
 - A post counts as seen after it stays visible for 1 s: at least 50% of the post, or a part that fills at least 50% of the viewport height.
-- After a page reload, every post seen on an earlier page load gets `display: none` (`.purefeed-seen` in `src/content/content.css`). Posts seen on the current page load stay visible until the next reload.
+- After a page reload, every post seen on an earlier page load gets `display: none` before the browser paints it, also posts added by infinite scroll (`.purefeed-seen` in `src/content/content.css`). Posts seen on the current page load stay visible until the next reload.
 - Toolbar popup: purestack UI (`@pziel/pureui` tokens and components), light or dark after the system setting.
 - Toolbar popup -> "PureFeed needs access to Reddit, Wykop and X." and "Grant access": shown when access to at least 1 of the 3 sites is missing (Firefox after install, Chrome after you withhold site access).
 - Toolbar popup -> "Debug mode" switch: seen posts get a red outline instead of `display: none`. Open tabs switch at once (`storage.local` key `setting:debug`).

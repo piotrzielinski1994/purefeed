@@ -314,6 +314,17 @@ it('counts distinct marked post IDs of the page load, also posts removed from th
   expect(badge()).toBe(2);
 });
 
+it('marks a post added by infinite scroll before the browser paints it', async () => {
+  store = buckets('reddit', { t3_late: NOW - DAY });
+  feed('t3_new');
+  await start('reddit');
+
+  append('t3_late');
+  await Promise.resolve();
+
+  expect(marked()).toEqual(['t3_late']);
+});
+
 it('reports the new count within 1 s if a post added by infinite scroll gets marked', async () => {
   store = buckets('reddit', { t3_late: NOW - DAY });
   feed('t3_new');
